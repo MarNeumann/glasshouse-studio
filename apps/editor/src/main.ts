@@ -3,6 +3,7 @@ import { startBridge } from './bridge.ts';
 import { EXAMPLES } from '@glasshouse/core';
 import { Home } from './home.ts';
 import { mountQuickbar } from './quickbar.ts';
+import { Tour } from './tour.ts';
 import { migrateLegacyDesign } from './projects.ts';
 import { Store } from './store.ts';
 import { Actions, mountUI } from './ui.ts';
@@ -39,6 +40,13 @@ migrateLegacyDesign().then(async () => {
   } else if (!(await home.reopenLast())) {
     await home.newFromExample(EXAMPLES[0]);
   }
+  // First visit: show the finished house, the key tools, then build it together.
+  if (!Tour.seen) setTimeout(() => tour.start(), 600);
+});
+const tour = new Tour(store, viewport, actions, home);
+window.addEventListener('glasshouse:tour', async () => {
+  await home.newFromExample(EXAMPLES[0]);
+  tour.start();
 });
 startBridge(store, viewport, ui.setAgentStatus);
 

@@ -30,15 +30,15 @@ function finish(d: GlassDesign, opts: { came?: CameColor; jointWidth?: number; g
 export const EXAMPLES: Example[] = [
   {
     id: 'hexagon-swag',
-    name: 'Hexagon with swag eaves',
-    description: 'Six-sided terrarium with a pointed roof whose eaves hang in soft curves.',
+    name: 'Hexagon with arched eaves',
+    description: 'Six-sided terrarium on a wooden base; the roof glass runs on past the walls in soft arches.',
     reference: 'reference/hexagon-swag.jpg',
-    notes: 'About 30 cm across. Black came, clear glass, hexagonal body, pyramid roof with a flared eave whose edge curves down between the corners, finial on top.',
+    notes: 'About 30 cm across. Black came, clear glass, hexagonal body, pyramid roof whose glass runs on past the walls, its edge curving in soft arches between the corners, finial on top.',
     make: () =>
       finish(
-        stack('Hexagon with swag eaves', [
+        stack('Hexagon with arched eaves', [
           ['body', { shape: 'polygon', sides: 6, diameter: 300, height: 235, rows: 1, woodBase: true }, 'Hexagon body'],
-          ['roof', { style: 'pyramid', height: 170, overhang: 34, eaveStyle: 'continuous', eaveArch: 'swag', eaveArchRise: 12 }, 'Roof'],
+          ['roof', { style: 'pyramid', height: 170, overhang: 34, eaveStyle: 'continuous', eaveArch: 'round', eaveArchRise: 12 }, 'Roof'],
         ]),
         { came: 'black' },
       ),

@@ -659,6 +659,23 @@ export class Viewport {
     return { x: ((v.x + 1) / 2) * this.host.clientWidth, y: ((1 - v.y) / 2) * this.host.clientHeight };
   }
 
+  /** Client (page) position of a grip of a module, for pointing at it from overlays. */
+  handleClientPos(moduleId: string, param: string): { x: number; y: number } | null {
+    const sm = this.store.solved.modules.find((m) => m.node.id === moduleId);
+    const h = sm?.handles.find((x) => x.param === param);
+    if (!h) return null;
+    const s = this.screenPos(new THREE.Vector3(...h.pos));
+    if (!s) return null;
+    const r = this.host.getBoundingClientRect();
+    return { x: r.left + s.x, y: r.top + s.y };
+  }
+
+  /** Slow turntable (used to show off a finished design). */
+  set autoRotate(on: boolean) {
+    this.controls.autoRotate = on;
+    this.controls.autoRotateSpeed = 0.8;
+  }
+
   get dragging(): boolean {
     return this.drag !== null && this.drag.kind !== 'click';
   }

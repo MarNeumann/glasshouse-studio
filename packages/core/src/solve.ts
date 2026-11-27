@@ -338,42 +338,6 @@ function solveBody(ctx: Ctx, p: Params, parent: SolvedModule | undefined, warnin
   ];
   if (!parent) handles.push(...footprintHandles(node, p, base, y0 + H / 2));
 
-  // Grips on the face that looks towards the default camera.
-  {
-    const fi = frontFace(base);
-    const g = (fi + 1) % nFaces;
-    const A = toWorld(base, base.pts[fi], y0);
-    const B = toWorld(base, base.pts[g], y0);
-    const C = toWorld(top, top.pts[g], y1);
-    const D = toWorld(top, top.pts[fi], y1);
-    const P = (u: number, v: number) => lerp3(lerp3(A, B, u), lerp3(D, C, u), v);
-    const mid = P(0.5, 0.5);
-    const out = norm([mid[0] - center[0], 0, mid[2] - center[2]]);
-    const lift = (q: Vec3): Vec3 => add(q, scale(out, 6));
-    const upFace = norm(sub(P(0.5, 1), P(0.5, 0)));
-    const along = norm(sub(B, A));
-    const id = node.id;
-    handles.push(
-      { moduleId: id, param: 'rows', label: 'Rows', kind: 'count', pos: lift(P(1, 0.5)), dir: upFace, factor: 1 / 45 },
-      { moduleId: id, param: 'cols', label: 'Columns', kind: 'count', pos: lift(P(0.5, 0)), dir: along, factor: 1 / 45 },
-      { moduleId: id, param: 'baseBand', label: 'Base band', kind: 'shape', pos: lift(P(0.22, band / H)), dir: upFace, factor: 1 },
-      { moduleId: id, param: 'topBand', label: 'Top band', kind: 'shape', pos: lift(P(0.22, 1 - topBand / H)), dir: [-upFace[0], -upFace[1], -upFace[2]], factor: 1 },
-    );
-    if (archIdx > 0) {
-      const u = (Math.floor(cols / 2) + 0.5) / cols;
-      const L = dist(P(u - 0.5 / cols, vs[archIdx]), P(u + 0.5 / cols, vs[archIdx]));
-      const apex = add(P(u, vs[archIdx]), scale(upFace, archHeight(archStyle, 0.5, L, archRise)));
-      handles.push({ moduleId: id, param: 'archRise', label: 'Arch', kind: 'shape', pos: lift(apex), dir: archStyle === 'swag' ? [-upFace[0], -upFace[1], -upFace[2]] : upFace, factor: 1 });
-    }
-    const topC = ringCentroidWorld(top);
-    const rBase = Math.hypot(...base.pts[fi]) || 1;
-    handles.push({ moduleId: id, param: 'taper', label: 'Taper', kind: 'shape', pos: D, dir: norm([D[0] - topC[0], 0, D[2] - topC[2]]), factor: 1 / rBase });
-    if (parent) {
-      const s0 = num(p, 'scale');
-      handles.push({ moduleId: id, param: 'scale', label: 'Size on parent', kind: 'size', pos: A, dir: norm([A[0] - center[0], 0, A[2] - center[2]]), factor: s0 / rBase });
-    }
-  }
-
   return { base, top, topClosed: Math.abs(polygonArea2(top.pts)) < 1, handles };
 }
 
@@ -523,38 +487,14 @@ function solveRoof(ctx: Ctx, p: Params, parent: SolvedModule | undefined, hasChi
     apex = P(0, 0, H);
   }
 
-  // Shape grips: opening at the top, number of bands, hip ridge, flared eave drop.
-  {
+  // Eave drop grip (flared eaves): drag the skirt edge down / up.
+  if (overhang > 0 && !continuous) {
     const fi = frontFace(base);
     const g = (fi + 1) % base.pts.length;
-    const edgeMid = lerp3(toWorld(base, base.pts[fi], y0), toWorld(base, base.pts[g], y0), 0.5);
-    const out = norm([edgeMid[0] - ref[0], 0, edgeMid[2] - ref[2]]);
-    const slopeMid = lerp3(edgeMid, apex, 0.5);
-    handles.push({ moduleId: node.id, param: 'rows', label: style === 'dome' ? 'Rings' : 'Rows', kind: 'count', pos: add(slopeMid, scale(out, 6)), dir: norm(sub(apex, edgeMid)), factor: 1 / 40 });
-    if (style === 'pyramid' || style === 'dome') {
-      const tr = num(p, 'topRatio');
-      const v0 = base.pts[fi];
-      const r0 = Math.hypot(v0[0], v0[1]) || 1;
-      const corner = toWorld(base, [v0[0] * tr, v0[1] * tr], y0 + H);
-      const outward = dirToWorld(base, [v0[0] / r0, 0, v0[1] / r0]);
-      handles.push({ moduleId: node.id, param: 'topRatio', label: 'Top opening', kind: 'shape', pos: tr > 0.01 ? corner : add(corner, scale(outward, 4)), dir: outward, factor: 1 / r0 });
-    }
-    if (style === 'hip' && base.rect) {
-      const { w, d } = base.rect;
-      const axisX = p.axis === 'auto' ? w >= d : p.axis === 'x';
-      const L = axisX ? w : d;
-      const S = axisX ? d : w;
-      const r = (Math.max(0, L - S) / 2) * num(p, 'ridge');
-      if (L > S) {
-        handles.push({ moduleId: node.id, param: 'ridge', label: 'Ridge', kind: 'shape', pos: toWorld(base, axisX ? [r, 0] : [0, r], y0 + H), dir: dirToWorld(base, axisX ? [1, 0, 0] : [0, 0, 1]), factor: 1 / ((L - S) / 2) });
-      }
-    }
-    if (overhang > 0 && !continuous) {
-      const outer = offsetConvex(base.pts, overhang);
-      const yE = y0 - num(p, 'eaveDrop');
-      const q = lerp3(toWorld(base, outer[g], yE), toWorld(base, outer[(g + 1) % outer.length], yE), 0.5);
-      handles.push({ moduleId: node.id, param: 'eaveDrop', label: 'Eave drop', kind: 'shape', pos: q, dir: [0, -1, 0], factor: 1 });
-    }
+    const outer = offsetConvex(base.pts, overhang);
+    const yE = y0 - num(p, 'eaveDrop');
+    const q = lerp3(toWorld(base, outer[g], yE), toWorld(base, outer[(g + 1) % outer.length], yE), 0.5);
+    handles.push({ moduleId: node.id, param: 'eaveDrop', label: 'Eave drop', kind: 'shape', pos: q, dir: [0, -1, 0], factor: 1 });
   }
 
   if (continuous) {

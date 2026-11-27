@@ -501,3 +501,40 @@ kbd { font: 700 11px ui-rounded, system-ui; border-radius: 5px; padding: 1px 5px
 .menu-note { display: flex; align-items: center; gap: 8px; padding: 7px 8px; font-size: 12.5px; color: var(--muted); font-weight: 600; }
 .menu-note svg { width: 18px; height: 18px; }
 .menu-note.on { color: var(--teal-deep); }
+
+/* ================================================================ onboarding */
+.tour-card {
+  position: fixed; left: 112px; bottom: 54px; z-index: 80; width: 360px; display: none;
+  background: var(--card); border: 1px solid var(--border); border-radius: 20px; padding: 16px 18px 14px; box-shadow: var(--shadow-lift);
+  animation: pop-in 0.18s ease-out;
+}
+.tour-card.show { display: block; }
+.tour-card h3 { margin: 6px 0 6px; font-size: 17px; font-weight: 800; color: var(--ink-strong); }
+.tour-card p { margin: 0; font-size: 13.5px; line-height: 1.5; color: var(--ink); }
+.tour-card p b { color: var(--ink-strong); }
+.tour-card.nice { box-shadow: var(--shadow-lift), 0 0 0 3px var(--teal); }
+.tour-card.nice h3::after { content: '  ✓ Nice!'; color: var(--teal-deep); }
+.tour-progress { display: flex; gap: 4px; }
+.tour-progress i { width: 7px; height: 7px; border-radius: 50%; background: var(--border); }
+.tour-progress i.past { background: var(--teal); }
+.tour-progress i.now { background: var(--yellow-deep); width: 18px; border-radius: 99px; }
+.tour-actions { display: flex; align-items: center; gap: 8px; margin-top: 14px; }
+.tour-actions span { flex: 1; }
+.tour-skip { border: none; background: none; color: var(--muted); font-weight: 700; cursor: pointer; padding: 4px 2px; }
+.tour-skip:hover { color: var(--ink); }
+.tour-doit { border: 1px solid var(--border); background: var(--card); border-radius: 999px; padding: 6px 12px; font-weight: 700; cursor: pointer; color: var(--ink); }
+.tour-doit:hover { background: var(--card-2); }
+.tour-next {
+  border: none; background: var(--yellow); color: var(--ink-strong); border-radius: 999px; padding: 7px 16px; font-weight: 800; cursor: pointer;
+  box-shadow: inset 0 -2px 0 var(--yellow-deep);
+}
+.tour-spot {
+  position: fixed; left: 0; top: 0; z-index: 79; pointer-events: none; display: none; border-radius: 16px;
+  box-shadow: 0 0 0 3px var(--yellow), 0 0 0 9px rgba(247, 212, 83, 0.28); animation: spot-pulse 1.4s ease-in-out infinite;
+  transition: transform 0.25s ease, width 0.25s ease, height 0.25s ease;
+}
+.tour-spot.show { display: block; }
+.tour-spot.round { border-radius: 50%; }
+@keyframes spot-pulse { 50% { box-shadow: 0 0 0 3px var(--yellow), 0 0 0 15px rgba(247, 212, 83, 0.12); } }
+
+body.touring .viewport-hint { display: none; }

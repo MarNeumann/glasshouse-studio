@@ -25,8 +25,9 @@ export function mountQuickbar(host: HTMLElement, store: Store, viewport: Viewpor
   let anchor: THREE.Vector3 | null = null;
   let key = '';
 
-  const btn = (html: string, title: string, onclick: () => void, cls = '') => {
+  const btn = (html: string, title: string, onclick: () => void, cls = '', id = '') => {
     const b = document.createElement('button');
+    if (id) b.dataset.qb = id;
     b.className = `qb ${cls}`;
     b.innerHTML = html;
     b.title = title;
@@ -93,9 +94,9 @@ export function mountQuickbar(host: HTMLElement, store: Store, viewport: Viewpor
         const row = Number(p.archRow) > 0 ? Number(p.archRow) : hasTop ? total - 1 : total;
         actions.setParams(m.id, { archStyle: nextArch, archRow: row, ...(hasTop ? {} : { topBand: 40 }) });
       }
-    }, arch !== 'none' ? 'on' : ''));
-    bar.append(btn('<b>Door</b>', 'Add or remove a door on the front', () => actions.setParams(m.id, { door: Number(p.door) > 0 ? 0 : 1 }), Number(p.door) > 0 ? 'on' : ''));
-    if (!m.parent) bar.append(btn('<b>Wood base</b>', 'Stand it on a little wooden plinth', () => actions.setParams(m.id, { woodBase: !p.woodBase }), p.woodBase ? 'on' : ''));
+    }, arch !== 'none' ? 'on' : '', 'arches'));
+    bar.append(btn('<b>Door</b>', 'Add or remove a door on the front', () => actions.setParams(m.id, { door: Number(p.door) > 0 ? 0 : 1 }), Number(p.door) > 0 ? 'on' : '', 'door'));
+    if (!m.parent) bar.append(btn('<b>Wood base</b>', 'Stand it on a little wooden plinth', () => actions.setParams(m.id, { woodBase: !p.woodBase }), p.woodBase ? 'on' : '', 'woodbase'));
     if (actions.canStack(m.id)) {
       bar.append(sep(), Object.assign(document.createElement('span'), { className: 'qb-label', textContent: 'Add roof' }));
       for (const r of ROOFS) {
@@ -115,11 +116,11 @@ export function mountQuickbar(host: HTMLElement, store: Store, viewport: Viewpor
     const eave = Number(p.overhang) > 0 ? String(p.eaveStyle) : 'none';
     const nextEave = cycle(['none', 'flared', 'continuous'], eave);
     bar.append(btn(`<b>Eave</b> ${eave === 'none' ? 'off' : eave}`, 'Roof overhang — click to change', () =>
-      actions.setParams(m.id, nextEave === 'none' ? { overhang: 0 } : { overhang: Number(p.overhang) > 0 ? Number(p.overhang) : 30, eaveStyle: nextEave }), eave !== 'none' ? 'on' : ''));
+      actions.setParams(m.id, nextEave === 'none' ? { overhang: 0 } : { overhang: Number(p.overhang) > 0 ? Number(p.overhang) : 30, eaveStyle: nextEave }), eave !== 'none' ? 'on' : '', 'eave'));
     if (eave !== 'none') {
       const edge = String(p.eaveArch);
       bar.append(btn(`<b>Edge</b> ${edge === 'none' ? 'straight' : edge}`, 'Shape of the eave edge — click to change', () =>
-        actions.setParams(m.id, { eaveArch: cycle(['none', 'swag', 'round', 'pointed'], edge) }), edge !== 'none' ? 'on' : ''));
+        actions.setParams(m.id, { eaveArch: cycle(['none', 'swag', 'round', 'pointed'], edge) }), edge !== 'none' ? 'on' : '', 'edge'));
     }
     if (p.style === 'pyramid' || p.style === 'dome') {
       const open = Number(p.topRatio) > 0.01;

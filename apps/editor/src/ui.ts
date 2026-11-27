@@ -431,7 +431,7 @@ export function mountUI(root: HTMLElement, store: Store, viewport: Viewport, act
   // ---- left: building blocks
   type ToolSpec = Parameters<Actions['dropTool']>[0];
   const tool = (icon: string, label: string, onclick: () => void, title: string, tint: string, spec?: ToolSpec) => {
-    const btn = h('button', { class: `tool ${tint}`, title: `${title} — or drag it onto the table / a part`, html: `<i>${icon}</i><span>${label}</span>` });
+    const btn = h('button', { class: `tool ${tint}`, 'data-tool': label.toLowerCase(), title: `${title} — or drag it onto the table / a part`, html: `<i>${icon}</i><span>${label}</span>` });
     let dragged = false;
     btn.addEventListener('click', () => {
       if (!dragged) onclick();
@@ -507,6 +507,7 @@ export function mountUI(root: HTMLElement, store: Store, viewport: Viewport, act
         h('div', { class: 'menu-sep' }),
         item(ICONS.labels, 'Show piece names', 'L', () => actions.toggleLabels(), viewport.showLabels),
         item(ICONS.frame, 'Show everything', 'F', () => actions.frame()),
+        item(ICONS.sparkle, 'Replay tour', '', () => window.dispatchEvent(new Event('glasshouse:tour'))),
         h('div', { class: 'menu-sep' }),
         h('div', { class: `menu-note ${helperOnline ? 'on' : ''}`, html: `${ICONS.robot}<span>${helperOnline ? 'Claude helper is connected' : 'Claude helper not connected'}</span>` }),
       );
@@ -548,7 +549,7 @@ export function mountUI(root: HTMLElement, store: Store, viewport: Viewport, act
   const renderTabs = () => {
     tabBar.innerHTML = '';
     for (const t of TABS) {
-      tabBar.append(h('button', { class: `tab ${activeTab === t.id ? 'on' : ''}`, onclick: () => setTab(t.id), html: `${t.icon}<span>${t.label}</span>` }));
+      tabBar.append(h('button', { class: `tab ${activeTab === t.id ? 'on' : ''}`, 'data-tab': t.id, onclick: () => setTab(t.id), html: `${t.icon}<span>${t.label}</span>` }));
     }
     for (const [id, el] of Object.entries(pages)) el.classList.toggle('show', id === activeTab);
   };
