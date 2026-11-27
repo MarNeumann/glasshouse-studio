@@ -26,7 +26,23 @@ function finish(d: GlassDesign, opts: { came?: CameColor; jointWidth?: number; g
   return d;
 }
 
+/** The first example is the default project. */
 export const EXAMPLES: Example[] = [
+  {
+    id: 'hexagon-swag',
+    name: 'Hexagon with swag eaves',
+    description: 'Six-sided terrarium with a pointed roof whose eaves hang in soft curves.',
+    reference: 'reference/hexagon-swag.jpg',
+    notes: 'About 30 cm across. Black came, clear glass, hexagonal body, pyramid roof with a flared eave whose edge curves down between the corners, finial on top.',
+    make: () =>
+      finish(
+        stack('Hexagon with swag eaves', [
+          ['body', { shape: 'polygon', sides: 6, diameter: 300, height: 235, rows: 1, woodBase: true }, 'Hexagon body'],
+          ['roof', { style: 'pyramid', height: 170, overhang: 34, eaveStyle: 'continuous', eaveArch: 'swag', eaveArchRise: 12 }, 'Roof'],
+        ]),
+        { came: 'black' },
+      ),
+  },
   {
     id: 'octagon-arches',
     name: 'Octagon with arches',
@@ -52,36 +68,39 @@ export const EXAMPLES: Example[] = [
   {
     id: 'victorian-vault',
     name: 'Victorian vault',
-    description: 'Long glasshouse with a violet opal base, gothic arches in the leading and crossing barrel vaults.',
+    description: 'Long glasshouse with a violet opal base, gothic arches in the leading and a taller crossing vault.',
     reference: 'reference/victorian-vault.jpg',
-    notes: 'About 45 × 30 cm. Violet/white opal streaky base band, clear walls with pointed arches in the leading, faceted barrel vault with a taller crossing vault in the middle.',
+    notes: 'About 46 × 29 cm. Violet/white opal streaky base band, clear walls with pointed arches in every bay, faceted barrel vault with a taller crossing vault flush with the front, on a wooden board.',
     make: () => {
-      const hall = createModule('body', { shape: 'rect', width: 460, depth: 290, height: 230, rows: 2, cols: 4, baseBand: 55, archRow: 2, archStyle: 'pointed', archRise: 60 }, { name: 'Hall' });
-      const vault = createModule('roof', { style: 'barrel', height: 115, rows: 8, axis: 'x' }, { parent: hall.id, name: 'Barrel vault' });
-      const cross = createModule('body', { shape: 'rect', width: 190, depth: 300, height: 230, rows: 2, cols: 2, baseBand: 55, archRow: 2, archStyle: 'pointed', archRise: 60 }, { name: 'Crossing' });
+      const walls = { rows: 1, baseBand: 52, topBand: 34, archRow: 2, archStyle: 'pointed', archRise: 30 };
+      const hall = createModule('body', { shape: 'rect', width: 460, depth: 290, height: 230, cols: 6, woodBase: true, ...walls }, { name: 'Hall' });
+      const vault = createModule('roof', { style: 'barrel', height: 112, rows: 8, axis: 'x' }, { parent: hall.id, name: 'Barrel vault' });
+      const cross = createModule('body', { shape: 'rect', width: 170, depth: 290, height: 230, cols: 2, ...walls }, { name: 'Crossing' });
       const crossVault = createModule('roof', { style: 'barrel', height: 150, rows: 8, axis: 'z' }, { parent: cross.id, name: 'Crossing vault' });
       let d = createDesign('Victorian vault', [hall, vault, cross, crossVault]);
       d = painted(d, [
         [0, { row: 1 }, 'violet-streaky'],
         [2, { row: 1 }, 'violet-streaky'],
       ]);
-      return finish(d, { came: 'lead' });
+      return finish(d, { came: 'black' });
     },
   },
   {
     id: 'conservatory',
     name: 'Domed conservatory',
-    description: 'Arched wings with a barrel roof and a central tower crowned by a lantern and a faceted dome.',
+    description: 'Arched wings under barrel vaults, a taller arched crossing and a central tower with lantern and dome.',
     reference: 'reference/conservatory.jpg',
-    notes: 'About 48 cm long. Brass-coloured came. Wings with round-arched windows and barrel vaults, central octagonal tower with a lantern and dome.',
+    notes: 'About 48 cm long. Brass-coloured came. Wings with round-arched windows and barrel vaults, a taller crossing with a big front arch, and an octagonal tower with a lantern and dome rising from the middle.',
     make: () => {
-      const wing = createModule('body', { shape: 'rect', width: 480, depth: 210, height: 200, rows: 1, cols: 6, topBand: 30, archRow: 1, archStyle: 'round', archRise: 26 }, { name: 'Wings' });
+      const wing = createModule('body', { shape: 'rect', width: 480, depth: 210, height: 200, rows: 1, cols: 6, topBand: 30, archRow: 1, archStyle: 'round', archRise: 26, woodBase: true }, { name: 'Wings' });
       const wingRoof = createModule('roof', { style: 'barrel', height: 85, rows: 6, axis: 'x' }, { parent: wing.id, name: 'Wing vault' });
-      const tower = createModule('body', { shape: 'polygon', sides: 8, diameter: 210, height: 290, rows: 2, topBand: 30, archRow: 2, archStyle: 'round', archRise: 25 }, { name: 'Tower' });
-      const shoulder = createModule('roof', { style: 'pyramid', height: 35, topRatio: 0.62 }, { parent: tower.id, name: 'Tower shoulder' });
-      const lantern = createModule('body', { height: 95, rows: 1, topBand: 18, archRow: 1, archStyle: 'round', archRise: 14 }, { parent: shoulder.id, name: 'Lantern' });
-      const dome = createModule('roof', { style: 'dome', height: 95, rows: 4 }, { parent: lantern.id, name: 'Dome' });
-      return finish(createDesign('Domed conservatory', [wing, wingRoof, tower, shoulder, lantern, dome] as ModuleNode[]), { came: 'copper' });
+      const cross = createModule('body', { shape: 'rect', width: 150, depth: 210, height: 250, rows: 1, cols: 1, topBand: 36, archRow: 1, archStyle: 'round', archRise: 32 }, { name: 'Crossing' });
+      const crossRoof = createModule('roof', { style: 'barrel', height: 78, rows: 6, axis: 'z' }, { parent: cross.id, name: 'Crossing vault' });
+      const tower = createModule('body', { shape: 'polygon', sides: 8, diameter: 150, height: 370, rows: 1, topBand: 24, archRow: 1, archStyle: 'round', archRise: 20 }, { name: 'Tower' });
+      const shoulder = createModule('roof', { style: 'pyramid', height: 22, topRatio: 0.74, overhang: 10, eaveStyle: 'continuous' }, { parent: tower.id, name: 'Tower shoulder' });
+      const lantern = createModule('body', { height: 80, rows: 1, topBand: 14, archRow: 1, archStyle: 'round', archRise: 10 }, { parent: shoulder.id, name: 'Lantern' });
+      const dome = createModule('roof', { style: 'dome', height: 82, rows: 4 }, { parent: lantern.id, name: 'Dome' });
+      return finish(createDesign('Domed conservatory', [wing, wingRoof, cross, crossRoof, tower, shoulder, lantern, dome] as ModuleNode[]), { came: 'copper' });
     },
   },
   {
@@ -93,10 +112,10 @@ export const EXAMPLES: Example[] = [
     make: () =>
       finish(
         stack('Octagon spire', [
-          ['body', { shape: 'polygon', sides: 8, diameter: 300, height: 280, rows: 1 }, 'Octagon body'],
-          ['roof', { style: 'pyramid', height: 165, rows: 1 }, 'Spire'],
+          ['body', { shape: 'polygon', sides: 8, diameter: 300, height: 280, rows: 1, woodBase: true }, 'Octagon body'],
+          ['roof', { style: 'pyramid', height: 165, rows: 1, overhang: 10, eaveStyle: 'continuous' }, 'Spire'],
         ]),
-        { came: 'black' },
+        { came: 'lead' },
       ),
   },
   {
@@ -110,9 +129,9 @@ export const EXAMPLES: Example[] = [
         painted(
           stack('Garden gazebo', [
             ['body', { shape: 'polygon', sides: 8, diameter: 380, height: 250, rows: 1, topBand: 28, archRow: 1, archStyle: 'round', archRise: 24, door: 3 }, 'Gazebo'],
-            ['roof', { style: 'pyramid', height: 105, topRatio: 0.42, overhang: 22, eaveDrop: 8 }, 'Main roof'],
-            ['body', { height: 32, rows: 1 }, 'Lantern'],
-            ['roof', { style: 'pyramid', height: 70, overhang: 18, eaveDrop: 6 }, 'Lantern roof'],
+            ['roof', { style: 'pyramid', height: 110, topRatio: 0.4, overhang: 24, eaveStyle: 'continuous' }, 'Main roof'],
+            ['body', { height: 30, rows: 1 }, 'Lantern'],
+            ['roof', { style: 'pyramid', height: 72, overhang: 16, eaveStyle: 'continuous' }, 'Lantern roof'],
           ]),
           [
             [1, { kind: 'roof' }, 'clear-hammered'],
@@ -132,10 +151,13 @@ export const EXAMPLES: Example[] = [
       finish(
         painted(
           stack('Emerald octagon', [
-            ['body', { shape: 'polygon', sides: 8, diameter: 400, height: 190, rows: 1, baseBand: 48 }, 'Octagon body'],
-            ['roof', { style: 'pyramid', height: 110 }, 'Pyramid lid'],
+            ['body', { shape: 'polygon', sides: 8, diameter: 400, height: 195, rows: 1, baseBand: 46, topBand: 22 }, 'Octagon body'],
+            ['roof', { style: 'pyramid', height: 105, overhang: 6, eaveStyle: 'continuous' }, 'Pyramid lid'],
           ]),
-          [[0, { row: 1 }, 'emerald-streaky']],
+          [
+            [0, { row: 1 }, 'emerald-streaky'],
+            [0, { row: 3 }, 'emerald-streaky'],
+          ],
         ),
         { came: 'lead' },
       ),
@@ -149,23 +171,8 @@ export const EXAMPLES: Example[] = [
     make: () =>
       finish(
         stack('Faceted dome', [
-          ['body', { shape: 'polygon', sides: 8, diameter: 400, height: 230, rows: 2, baseBand: 60, door: 2 }, 'Octagon body'],
-          ['roof', { style: 'dome', height: 150, rows: 3, topRatio: 0.32 }, 'Dome'],
-        ]),
-        { came: 'black' },
-      ),
-  },
-  {
-    id: 'hexagon-swag',
-    name: 'Hexagon with swag eaves',
-    description: 'Six-sided terrarium with a pointed roof whose eaves hang in soft curves.',
-    reference: 'reference/hexagon-swag.jpg',
-    notes: 'About 30 cm across. Black came, clear glass, hexagonal body, pyramid roof with a flared eave whose edge curves down between the corners, finial on top.',
-    make: () =>
-      finish(
-        stack('Hexagon with swag eaves', [
-          ['body', { shape: 'polygon', sides: 6, diameter: 300, height: 235, rows: 1 }, 'Hexagon body'],
-          ['roof', { style: 'pyramid', height: 170, overhang: 32, eaveDrop: 12, eaveArch: 'swag', eaveArchRise: 14 }, 'Roof'],
+          ['body', { shape: 'polygon', sides: 8, diameter: 400, height: 230, rows: 2, baseBand: 60, door: 2, woodBase: true }, 'Octagon body'],
+          ['roof', { style: 'dome', height: 135, rows: 2, topRatio: 0.42 }, 'Dome'],
         ]),
         { came: 'black' },
       ),
@@ -179,7 +186,7 @@ export const EXAMPLES: Example[] = [
     make: () =>
       finish(
         stack('Hip-roof cottage', [
-          ['body', { shape: 'rect', width: 380, depth: 240, height: 140, rows: 1, cols: 2 }, 'Cottage body'],
+          ['body', { shape: 'rect', width: 380, depth: 240, height: 140, rows: 1, cols: 3, woodBase: true }, 'Cottage body'],
           ['roof', { style: 'hip', height: 190, ridge: 0.55, overhang: 34, eaveDrop: 22, eaveArch: 'swag', eaveArchRise: 16 }, 'Hip roof'],
         ]),
         { came: 'lead' },

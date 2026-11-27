@@ -55,6 +55,13 @@ in `docs/reference`, with the photo attached. *Projects* in the top bar (or the 
   `apps/editor/public/env`, with procedural table tops. Rotate the room, blur the background, adjust the light.
 * **Reference photo**: the *Reference* button in the top-left corner of the viewport opens the photo card; drop or paste
   a photo anywhere on the viewport. It is saved in the design and is what Claude models from (`get_reference_image`, prompt `model_from_reference`).
+* **Joins**: separate stacks that overlap (a crossing vault, a tower through wings) are joined — glass inside another
+  volume is removed and panes are split along the intersection, so every piece is still cuttable.
+* **Eaves**: *flared* (a separate skirt) or *continuous* (the roof glass runs on past the walls), with straight, round,
+  pointed or swag edges. **Wooden base**: a moulded plinth under any body (looks only, not on the cut sheets).
+* **Direct editing**: drag the grips on the model — orange = sizes, blue = rows/columns, pink = bands, arches, taper,
+  openings. A quick bar floats above the selected part (roof style, eaves, arches, door, wood base, add roof/lantern).
+  Drag shapes from the left toolbar onto the table or onto a part.
 * Modules **stack**: select a module with an open top and click a tool to put the next module on it.
 * Drag a piece to move its whole stack, drag the orange handles to resize (⌥ for fine steps), `R` rotates, `D` duplicates.
 
@@ -84,5 +91,4 @@ the GitHub Pages build connect, set `GLASSHOUSE_ALLOWED_ORIGINS=https://<you>.gi
 
 ## Not yet
 
-* Joining intersecting volumes (e.g. a vault running into a tower) — modules currently overlap rather than merge.
 * Curved/decorative leading patterns inside a pane, finials and metal trims.

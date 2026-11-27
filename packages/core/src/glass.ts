@@ -94,7 +94,7 @@ export function selectPanes(solved: SolvedDesign, f: PaneFilter): Pane[] {
       (f.row === undefined || p.row === f.row) &&
       (f.face === undefined || p.face === f.face) &&
       (!f.kind || p.kind === f.kind) &&
-      (!f.panes || f.panes.includes(p.id)),
+      (!f.panes || f.panes.includes(p.id) || (!!p.paintId && f.panes.includes(p.paintId))),
   );
 }
 
@@ -103,14 +103,15 @@ export function paintPanes(design: GlassDesign, f: PaneFilter, glass: string | n
   const panes = selectPanes(solveDesign(design), f);
   const paint = { ...(design.paint ?? {}) };
   for (const p of panes) {
-    if (glass === null || glass === DEFAULT_GLASS) delete paint[p.id];
-    else paint[p.id] = glass;
+    const key = p.paintId ?? p.id;
+    if (glass === null || glass === DEFAULT_GLASS) delete paint[key];
+    else paint[key] = glass;
   }
   return { design: { ...design, paint, updatedAt: Date.now() }, count: panes.length };
 }
 
 /** Drop assignments that point at panes which no longer exist (e.g. after reducing rows). */
 export function prunePaint(solved: SolvedDesign): Record<string, string> {
-  const ids = new Set(solved.panes.map((p) => p.id));
+  const ids = new Set(solved.panes.map((p) => p.paintId ?? p.id));
   return Object.fromEntries(Object.entries(solved.design.paint ?? {}).filter(([id, g]) => ids.has(id) && byId.has(g)));
 }

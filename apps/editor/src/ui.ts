@@ -30,7 +30,7 @@ import type { RenderMode, Viewport } from './viewport.ts';
 
 const svg = (body: string) =>
   `<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round">${body}</svg>`;
-const ICONS = {
+export const ICONS = {
   box: svg('<path d="M6 11l10-5 10 5v12l-10 5-10-5z"/><path d="M6 11l10 5 10-5M16 16v12"/>'),
   hex: svg('<path d="M9 6h14l6 10-6 10H9L3 16z"/><path d="M16 6v20" opacity=".35"/>'),
   oct: svg('<path d="M11 4h10l7 7v10l-7 7H11l-7-7V11z"/>'),
@@ -59,6 +59,7 @@ const ICONS = {
   sparkle: svg('<path d="M16 3l2.6 7.4L26 13l-7.4 2.6L16 23l-2.6-7.4L6 13l7.4-2.6z" fill="currentColor" stroke="none"/><path d="M25 21l1 3 3 1-3 1-1 3-1-3-3-1 3-1z" fill="currentColor" stroke="none"/>'),
   leaf: svg('<path d="M6 26C6 13 14 6 27 5c0 13-7 21-19 21z" fill="currentColor" stroke="none"/><path d="M6 26c5-6 10-10 16-14" stroke="#fffaf0" stroke-width="1.8"/>'),
   chevron: svg('<path d="M11 13l5 5 5-5"/>'),
+  more: svg('<circle cx="9" cy="16" r="1.8" fill="currentColor"/><circle cx="16" cy="16" r="1.8" fill="currentColor"/><circle cx="23" cy="16" r="1.8" fill="currentColor"/>'),
   grid: svg('<rect x="5" y="5" width="9" height="9" rx="2.5"/><rect x="18" y="5" width="9" height="9" rx="2.5"/><rect x="5" y="18" width="9" height="9" rx="2.5"/><rect x="18" y="18" width="9" height="9" rx="2.5"/>'),
   plus: svg('<path d="M16 7v18M7 16h18"/>'),
   help: svg('<circle cx="16" cy="16" r="12"/><path d="M12.5 12.5a3.5 3.5 0 117 0c0 2.5-3.5 2.8-3.5 5.5"/><circle cx="16" cy="22.5" r="1" fill="currentColor"/>'),
@@ -102,6 +103,75 @@ export class Actions {
 
   private get sel(): ModuleNode | undefined {
     return this.store.design.modules.find((m) => m.id === this.store.selected);
+  }
+
+  /** Can something be stacked on this module (open top, nothing on it yet)? */
+  canStack(id: string): boolean {
+    return this.canStackOn(this.store.design.modules.find((m) => m.id === id));
+  }
+
+  setParams(id: string, params: Record<string, number | string | boolean>) {
+    this.store.update((d) => {
+      const m = d.modules.find((x) => x.id === id);
+      if (m) Object.assign(m.params, params);
+    });
+  }
+
+  addRoofOn(parentId: string, style: RoofStyle) {
+    const extra: Record<string, number> = style === 'dome' ? { rows: 4, height: 140 } : style === 'barrel' ? { rows: 8, height: 130 } : {};
+    this.add(createModule('roof', { style, ...extra }, { parent: parentId }));
+  }
+
+  addLanternOn(parentId: string) {
+    const body = createModule('body', { height: 80, rows: 1, scale: 0.8 }, { parent: parentId, name: 'Lantern' });
+    const cap = createModule('roof', { style: 'pyramid', height: 70 }, { parent: body.id, name: 'Lantern cap' });
+    this.store.update((d) => d.modules.push(body, cap));
+    this.store.select(body.id);
+  }
+
+  addBodyAt(shape: 'rect' | 'polygon', sides: number, pos: [number, number]) {
+    const params: Params = shape === 'rect' ? { shape, width: 360, depth: 240 } : { shape, sides, diameter: 320 };
+    const name = shape === 'rect' ? 'Box body' : sides === 6 ? 'Hexagon body' : sides === 8 ? 'Octagon body' : `${sides}-gon body`;
+    this.add(createModule('body', { ...params, height: 220, rows: 2 }, { position: pos, name }));
+  }
+
+  addTierOn(parentId: string) {
+    this.add(createModule('body', { height: 120, rows: 1 }, { parent: parentId, name: 'Tier' }));
+  }
+
+  addRoofAt(style: RoofStyle, pos: [number, number]) {
+    this.add(createModule('roof', { style, shape: style === 'pyramid' || style === 'dome' ? 'polygon' : 'rect' }, { position: pos }));
+  }
+
+  /** A tool dropped from the toolbar onto the viewport. */
+  dropTool(tool: { kind: 'body'; shape: 'rect' | 'polygon'; sides: number } | { kind: 'roof'; style: RoofStyle } | { kind: 'lantern' }, clientX: number, clientY: number) {
+    const { moduleId, ground } = this.viewport.pickAt(clientX, clientY);
+    // Dropped onto a part: stack on it, or on the highest open part of that stack.
+    let target = moduleId;
+    if (target && !this.canStack(target)) {
+      const kids = (id: string) => this.store.design.modules.filter((m) => m.parent === id);
+      let cur = target;
+      for (let i = 0; i < 20; i++) {
+        const k = kids(cur)[0];
+        if (!k) break;
+        cur = k.id;
+      }
+      target = this.canStack(cur) ? cur : null;
+      if (!target && moduleId) {
+        toast('That part has a closed top — open it first or drop next to it.');
+        return;
+      }
+    }
+    if (tool.kind === 'roof') {
+      if (target) this.addRoofOn(target, tool.style);
+      else if (ground) this.addRoofAt(tool.style, ground);
+    } else if (tool.kind === 'lantern') {
+      if (target) this.addLanternOn(target);
+      else toast('Drop the lantern onto a roof with an open top.');
+    } else {
+      if (target) this.addTierOn(target);
+      else if (ground) this.addBodyAt(tool.shape, tool.sides, ground);
+    }
   }
 
   private canStackOn(m: ModuleNode | undefined): m is ModuleNode {
@@ -359,55 +429,104 @@ export function mountUI(root: HTMLElement, store: Store, viewport: Viewport, act
   root.innerHTML = '';
 
   // ---- left: building blocks
-  const tool = (icon: string, label: string, onclick: () => void, title: string, tint: string) =>
-    h('button', { class: `tool ${tint}`, title, onclick, html: `<i>${icon}</i><span>${label}</span>` });
+  type ToolSpec = Parameters<Actions['dropTool']>[0];
+  const tool = (icon: string, label: string, onclick: () => void, title: string, tint: string, spec?: ToolSpec) => {
+    const btn = h('button', { class: `tool ${tint}`, title: `${title} — or drag it onto the table / a part`, html: `<i>${icon}</i><span>${label}</span>` });
+    let dragged = false;
+    btn.addEventListener('click', () => {
+      if (!dragged) onclick();
+      dragged = false;
+    });
+    if (spec) {
+      btn.addEventListener('pointerdown', (down: PointerEvent) => {
+        if (down.button !== 0) return;
+        let ghost: HTMLElement | null = null;
+        const move = (e: PointerEvent) => {
+          if (!ghost && Math.hypot(e.clientX - down.clientX, e.clientY - down.clientY) < 6) return;
+          if (!ghost) {
+            ghost = h('div', { class: `drag-ghost ${tint}`, html: icon });
+            document.body.append(ghost);
+            dragged = true;
+          }
+          ghost.style.left = `${e.clientX}px`;
+          ghost.style.top = `${e.clientY}px`;
+        };
+        const up = (e: PointerEvent) => {
+          window.removeEventListener('pointermove', move);
+          window.removeEventListener('pointerup', up);
+          if (ghost) {
+            ghost.remove();
+            actions.dropTool(spec, e.clientX, e.clientY);
+          }
+        };
+        window.addEventListener('pointermove', move);
+        window.addEventListener('pointerup', up);
+      });
+    }
+    return btn;
+  };
   const toolbar = h('aside', { class: 'toolbar' },
     h('div', { class: 'tool-group-label' }, 'Walls'),
-    tool(ICONS.box, 'Box', () => actions.addBody('rect'), 'Add a box (or stack a tier on the selected part)', 'sky'),
-    tool(ICONS.hex, 'Hexagon', () => actions.addBody('polygon', 6), 'Add a six-sided body', 'sky'),
-    tool(ICONS.oct, 'Octagon', () => actions.addBody('polygon', 8), 'Add an eight-sided body', 'sky'),
+    tool(ICONS.box, 'Box', () => actions.addBody('rect'), 'Add a box', 'sky', { kind: 'body', shape: 'rect', sides: 4 }),
+    tool(ICONS.hex, 'Hexagon', () => actions.addBody('polygon', 6), 'Add a six-sided body', 'sky', { kind: 'body', shape: 'polygon', sides: 6 }),
+    tool(ICONS.oct, 'Octagon', () => actions.addBody('polygon', 8), 'Add an eight-sided body', 'sky', { kind: 'body', shape: 'polygon', sides: 8 }),
     h('div', { class: 'tool-group-label' }, 'Roofs'),
-    tool(ICONS.pyramid, 'Pyramid', () => actions.addRoof('pyramid'), 'Pointy pyramid roof', 'peach'),
-    tool(ICONS.hip, 'Hip', () => actions.addRoof('hip'), 'Hip roof (for boxes)', 'peach'),
-    tool(ICONS.gable, 'Gable', () => actions.addRoof('gable'), 'Gable roof (for boxes)', 'peach'),
-    tool(ICONS.dome, 'Dome', () => actions.addRoof('dome'), 'Round dome', 'peach'),
-    tool(ICONS.barrel, 'Vault', () => actions.addRoof('barrel'), 'Rounded vault (for boxes)', 'peach'),
+    tool(ICONS.pyramid, 'Pyramid', () => actions.addRoof('pyramid'), 'Pointy pyramid roof', 'peach', { kind: 'roof', style: 'pyramid' }),
+    tool(ICONS.hip, 'Hip', () => actions.addRoof('hip'), 'Hip roof (for boxes)', 'peach', { kind: 'roof', style: 'hip' }),
+    tool(ICONS.gable, 'Gable', () => actions.addRoof('gable'), 'Gable roof (for boxes)', 'peach', { kind: 'roof', style: 'gable' }),
+    tool(ICONS.dome, 'Dome', () => actions.addRoof('dome'), 'Round dome', 'peach', { kind: 'roof', style: 'dome' }),
+    tool(ICONS.barrel, 'Vault', () => actions.addRoof('barrel'), 'Rounded vault (for boxes)', 'peach', { kind: 'roof', style: 'barrel' }),
     h('div', { class: 'tool-group-label' }, 'Extras'),
-    tool(ICONS.lantern, 'Lantern', () => actions.addLantern(), 'Little tower on a roof with an opening', 'pink'),
+    tool(ICONS.lantern, 'Lantern', () => actions.addLantern(), 'Little tower on a roof with an opening', 'pink', { kind: 'lantern' }),
   );
 
   // ---- top bar
-  const iconBtn = (icon: string, title: string, onclick: () => void, cls = '') => h('button', { class: `bubble ${cls}`, title, onclick, html: icon });
+  const iconBtn = (icon: string, title: string, onclick: () => void, cls = '') => h('button', { class: `seg-btn ${cls}`, title, onclick, html: icon });
   const undoBtn = iconBtn(ICONS.undo, 'Undo (⌘Z)', () => actions.undo());
   const redoBtn = iconBtn(ICONS.redo, 'Redo (⇧⌘Z)', () => actions.redo());
-  const labelsBtn = iconBtn(ICONS.labels, 'Show piece names (L)', () => { actions.toggleLabels(); labelsBtn.classList.toggle('on', viewport.showLabels); });
-  const agentDot = h('span', { class: 'agent', title: 'Claude helper (MCP)', html: `${ICONS.robot}<b>Helper</b>` });
-
-  const homeBtn = h('button', { class: 'pill', title: 'All projects', html: `${ICONS.grid}Projects`, onclick: () => { openPopover?.close(); onHome(); } });
+  let helperOnline = false;
 
   const roomBtn: HTMLButtonElement = h('button', { class: 'pill room-btn', title: 'Pick a room for the pretty view', html: `${ICONS.room}Room`, onclick: () =>
     togglePopover(roomBtn, (pop) => renderRoomMenu(pop, viewport, actions), 'rooms') });
 
-  const modeToggle = h('div', { class: 'mode-toggle', title: 'Sketch or pretty view (V)' },
+  const modeToggle = h('div', { class: 'mode-toggle', title: 'Pretty or sketch view (V)' },
     h('button', { 'data-mode': 'realistic', class: viewport.mode === 'realistic' ? 'on' : '', onclick: () => actions.setMode('realistic'), html: `${ICONS.sparkle}Pretty` }),
     h('button', { 'data-mode': 'schematic', class: viewport.mode === 'schematic' ? 'on' : '', onclick: () => actions.setMode('schematic'), html: `${ICONS.pencil}Sketch` }),
   );
 
+  /** Everything you need only now and then lives in the ⋯ menu. */
+  const moreBtn: HTMLButtonElement = h('button', { class: 'pill more-btn', title: 'More', html: ICONS.more, onclick: () =>
+    togglePopover(moreBtn, (pop) => {
+      const item = (icon: string, label: string, keys: string, fn: () => void, on = false) =>
+        h('button', { class: `menu-item ${on ? 'on' : ''}`, onclick: () => { openPopover?.close(); fn(); } },
+          h('span', { html: icon }), h('b', {}, label), keys ? h('kbd', {}, keys) : null);
+      pop.append(
+        item(ICONS.open, 'Open file…', '⌘O', () => actions.open()),
+        item(ICONS.save, 'Save to file…', '⌘S', () => actions.save()),
+        item(ICONS.print, 'Print cut sheets…', '⌘E', () => actions.exportPdf()),
+        h('div', { class: 'menu-sep' }),
+        item(ICONS.labels, 'Show piece names', 'L', () => actions.toggleLabels(), viewport.showLabels),
+        item(ICONS.frame, 'Show everything', 'F', () => actions.frame()),
+        h('div', { class: 'menu-sep' }),
+        h('div', { class: `menu-note ${helperOnline ? 'on' : ''}`, html: `${ICONS.robot}<span>${helperOnline ? 'Claude helper is connected' : 'Claude helper not connected'}</span>` }),
+      );
+    }, 'menu') });
+
+  const nameInput = h('input', { class: 'name-tag', value: store.design.name, title: 'Rename', spellcheck: 'false', onchange: (e: Event) => {
+    const v = (e.target as HTMLInputElement).value.trim() || 'My glasshouse';
+    store.update((d) => { d.name = v; });
+  } });
   const topbar = h('header', { class: 'topbar' },
-    h('button', { class: 'brand', title: 'All projects', onclick: () => onHome(), html: `<i>${ICONS.leaf}</i><b>Glasshouse</b><span>Studio</span>` }),
-    h('input', { class: 'name-tag', value: store.design.name, title: 'Name your glasshouse', spellcheck: 'false', onchange: (e: Event) => {
-      const v = (e.target as HTMLInputElement).value.trim() || 'My glasshouse';
-      store.update((d) => { d.name = v; });
-    } }),
-    homeBtn,
+    h('button', { class: 'brand', title: 'All projects', onclick: () => onHome(), html: `<i>${ICONS.leaf}</i>` }),
+    h('nav', { class: 'crumbs' },
+      h('button', { class: 'crumb', onclick: () => { openPopover?.close(); onHome(); } }, 'Projects'),
+      h('span', { class: 'crumb-sep', html: ICONS.chevron }),
+      nameInput),
     h('div', { class: 'spacer' }),
+    h('div', { class: 'seg' }, undoBtn, redoBtn),
     modeToggle,
     roomBtn,
-    h('div', { class: 'bubbles' }, undoBtn, redoBtn, labelsBtn, iconBtn(ICONS.frame, 'Show everything (F)', () => actions.frame())),
-    h('div', { class: 'bubbles' },
-      iconBtn(ICONS.open, 'Open a saved glasshouse (⌘O)', () => actions.open()),
-      iconBtn(ICONS.save, 'Save (⌘S)', () => actions.save())),
-    agentDot,
+    moreBtn,
   );
 
   // ---- right: tabs
@@ -445,7 +564,6 @@ export function mountUI(root: HTMLElement, store: Store, viewport: Viewport, act
 
   root.append(topbar, toolbar, viewportHost, inspector, status, h('div', { id: 'toast', class: 'toast' }));
   viewportHost.append(hint);
-  const nameInput = topbar.querySelector<HTMLInputElement>('.name-tag')!;
 
   const refresh = (inspectorToo = true) => {
     if (document.activeElement !== nameInput) nameInput.value = store.design.name;
@@ -483,8 +601,7 @@ export function mountUI(root: HTMLElement, store: Store, viewport: Viewport, act
 
   return {
     setAgentStatus(connected: boolean) {
-      agentDot.classList.toggle('on', connected);
-      agentDot.title = connected ? 'Claude helper is connected — it can build with you!' : 'Claude helper is not connected';
+      helperOnline = connected;
     },
   };
 }

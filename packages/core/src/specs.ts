@@ -77,6 +77,8 @@ export const BODY_SPECS: ParamSpec[] = [
     help: 'Top size relative to the bottom. <1 leans walls inward, >1 flares them out.' },
   { key: 'door', kind: 'number', label: 'Door on face', min: 0, max: 24, step: 1, int: true, default: 0,
     help: 'Face number (1…n) that gets a door; 0 = no door. Door panes are marked on the cut sheets.' },
+  { key: 'woodBase', kind: 'bool', label: 'Wooden base', default: false, when: isRoot,
+    help: 'Stand it on a little moulded wooden plinth (just for looks; not part of the cut sheets).' },
   { key: 'floor', kind: 'bool', label: 'Glass floor', default: false, when: isRoot,
     help: 'Add a glass bottom pane (off when it stands on a tray or wooden base).' },
 ];
@@ -100,6 +102,9 @@ export const ROOF_SPECS: ParamSpec[] = [
     help: 'Direction of the ridge / vault. auto = along the longer side.' },
   { key: 'overhang', kind: 'number', label: 'Eave overhang', unit: 'mm', min: 0, max: 200, step: 1, default: 0,
     help: 'Adds a flared glass skirt around the roof base that sticks out this far.' },
+  { key: 'eaveStyle', kind: 'enum', label: 'Eave style', options: ['flared', 'continuous'], default: 'flared',
+    when: (p) => Number(p.overhang) > 0,
+    help: 'flared = a separate skirt with its own angle (set by Eave drop); continuous = the roof glass simply runs on past the walls in one piece.' },
   { key: 'eaveArch', kind: 'enum', label: 'Eave edge', options: ['none', 'round', 'pointed', 'swag'], default: 'none',
     when: (p) => Number(p.overhang) > 0,
     help: 'Shape of the free edge of the eave: straight, scalloped arches (round / pointed) cut into the eave, or a swag hanging down between the corners.' },
@@ -107,7 +112,7 @@ export const ROOF_SPECS: ParamSpec[] = [
     when: (p) => Number(p.overhang) > 0 && p.eaveArch !== 'none' && p.eaveArch !== undefined,
     help: 'How deep the eave arches are.' },
   { key: 'eaveDrop', kind: 'number', label: 'Eave drop', unit: 'mm', min: -100, max: 200, step: 1, default: 20,
-    when: (p) => Number(p.overhang) > 0,
+    when: (p) => Number(p.overhang) > 0 && p.eaveStyle !== 'continuous',
     help: 'How far the skirt edge hangs below the roof base (negative = flares upward).' },
 ];
 

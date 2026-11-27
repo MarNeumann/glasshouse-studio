@@ -61,6 +61,8 @@ export interface Pane {
   face?: number;
   row?: number;
   col?: number;
+  /** When a pane was split by a join, the original pane id (glass assignments are stored under it). */
+  paintId?: string;
 }
 
 /** A horizontal ring of the structure in module-local coordinates. */
@@ -86,6 +88,8 @@ export interface Handle {
   dir: Vec3;
   /** Param change per mm of drag along dir. */
   factor: number;
+  /** size = dimensions, count = rows/columns (whole numbers), shape = bands, arches, taper, openings. */
+  kind?: 'size' | 'count' | 'shape';
 }
 
 export interface SolvedModule {

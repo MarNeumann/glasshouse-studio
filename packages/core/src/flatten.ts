@@ -128,7 +128,7 @@ export function flattenDesign(solved: SolvedDesign, opts: FlattenOptions = {}): 
   const bySig = new Map<string, FlatPiece>();
   for (const pane of solved.panes) {
     const flat = flattenPane(pane);
-    const glass = glassById(solved.design.paint?.[pane.id]).id;
+    const glass = glassById(solved.design.paint?.[pane.paintId ?? pane.id]).id;
     const sig = `${pane.kind === 'door' ? 'door' : 'pane'}#${glass}#${shapeSignature(flat)}`;
     const existing = group ? bySig.get(sig) : undefined;
     if (existing) {

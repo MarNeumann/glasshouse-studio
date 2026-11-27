@@ -1,6 +1,8 @@
 import './style.css';
 import { startBridge } from './bridge.ts';
+import { EXAMPLES } from '@glasshouse/core';
 import { Home } from './home.ts';
+import { mountQuickbar } from './quickbar.ts';
 import { migrateLegacyDesign } from './projects.ts';
 import { Store } from './store.ts';
 import { Actions, mountUI } from './ui.ts';
@@ -28,8 +30,16 @@ try {
 const actions = new Actions(store, viewport);
 const ui = mountUI(app, store, viewport, actions, viewportHost, () => home.show());
 const home = new Home(store, viewport, document.body);
-// The app always starts on the project picker.
-migrateLegacyDesign().then(() => home.show());
+mountQuickbar(viewportHost, store, viewport, actions);
+// Start straight in the editor: the default project (first example) on first run, afterwards the last project.
+migrateLegacyDesign().then(async () => {
+  if (!localStorage.getItem('glasshouse.defaultProject.v1')) {
+    localStorage.setItem('glasshouse.defaultProject.v1', '1');
+    await home.newFromExample(EXAMPLES[0]);
+  } else if (!(await home.reopenLast())) {
+    await home.newFromExample(EXAMPLES[0]);
+  }
+});
 startBridge(store, viewport, ui.setAgentStatus);
 
 // ⇧ / ⌥ widen the paint preview (row / module) without moving the mouse.

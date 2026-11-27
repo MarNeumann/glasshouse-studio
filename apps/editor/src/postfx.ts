@@ -197,7 +197,7 @@ export class PostFX {
       fragmentShader: OUTLINE_FRAG,
     });
     this.composer.addPass(this.outline);
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.12, 0.5, 1.15);
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.035, 0.35, 3.0);
     this.composer.addPass(this.bloom);
     this.grade = new ShaderPass({
       uniforms: { tDiffuse: { value: null }, warmth: { value: 0 }, vignette: { value: 0 }, aspect: { value: new THREE.Vector2(1, 1) } },

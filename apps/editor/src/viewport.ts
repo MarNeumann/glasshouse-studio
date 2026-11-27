@@ -6,7 +6,7 @@ import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeome
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { CSS2DObject, CSS2DRenderer } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { type GlassDesign, type Handle, type NumberSpec, type Pane, SPECS, centroid3, glassById, solveDesign } from '@glasshouse/core';
+import { type GlassDesign, type Handle, type NumberSpec, type Pane, SPECS, centroid3, glassById, offsetConvex, solveDesign, toWorld } from '@glasshouse/core';
 import { AMBIENCES, type Ambience, type AmbienceTweaks, cuttingMatTexture, loadHdr, tableLook, tableTexture } from './ambience.ts';
 import { PROPS_REACH, buildProps } from './props.ts';
 import { PostFX } from './postfx.ts';
@@ -52,6 +52,9 @@ export class Viewport {
   private tableTop: THREE.Mesh;
   private mat: THREE.Mesh;
   private props: THREE.Group | null = null;
+  /** Height of the wooden plinths under the design (0 = none); the table sits this much lower. */
+  private baseH = 0;
+  private woodMat = new THREE.MeshStandardMaterial({ color: '#7a4b2a', roughness: 0.5, metalness: 0 });
   private post!: PostFX;
   /** Loaded HDR of the current room (null while loading / for the plain studio). */
   private hdrTex: THREE.Texture | null = null;
@@ -72,6 +75,9 @@ export class Viewport {
   private previewAnchor: string | null = null;
 
   showLabels = false;
+  /** Called after every rendered frame (overlays that follow the model). */
+  onFrame: () => void = () => {};
+  private hud: HTMLDivElement;
   /** Skip the render loop (e.g. while the project picker covers the viewport). */
   paused = false;
   mode: RenderMode = 'realistic';
@@ -89,6 +95,8 @@ export class Viewport {
       color: 0xf0c27a, metalness: 0, roughness: 0.08, transparent: true, opacity: 0.42, side: THREE.DoubleSide, depthWrite: false, envMapIntensity: 1.2,
     }),
     handle: new THREE.MeshBasicMaterial({ color: ACCENT, depthTest: false }),
+    handleCount: new THREE.MeshBasicMaterial({ color: '#4f9fd9', depthTest: false }),
+    handleShape: new THREE.MeshBasicMaterial({ color: '#d96f9a', depthTest: false }),
     handleHover: new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false }),
     handleRing: new THREE.MeshBasicMaterial({ color: 0x1f2321, depthTest: false }),
   };
@@ -102,6 +110,9 @@ export class Viewport {
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     host.appendChild(this.renderer.domElement);
     this.post = new PostFX(this.renderer, this.scene, this.camera);
+    this.hud = document.createElement('div');
+    this.hud.className = 'hud';
+    host.appendChild(this.hud);
     this.labelRenderer.domElement.className = 'label-layer';
     host.appendChild(this.labelRenderer.domElement);
 
@@ -266,7 +277,7 @@ export class Viewport {
     const reach = a.tools || a.cozy ? PROPS_REACH : 120;
     const radius = Math.max(span * 1.5, span / 2 + reach, 450);
     const thick = 32;
-    this.table.position.set(cx, 0, cz);
+    this.table.position.set(cx, -this.baseH, cz);
     this.tableTop.scale.set(radius, thick, radius);
     this.tableTop.position.y = -thick / 2 - 1.2;
     const look = tableLook(this.ambience.table);
@@ -375,6 +386,8 @@ export class Viewport {
       this.model.add(mesh);
     }
 
+    this.buildWoodBases();
+
     if (this.mode === 'schematic') {
       const seg: number[] = [];
       for (const [a, b] of solved.edges) seg.push(...a, ...b);
@@ -391,7 +404,8 @@ export class Viewport {
     const cx = (min[0] + max[0]) / 2;
     const cz = (min[2] + max[2]) / 2;
     const span = Math.max(max[0] - min[0], max[2] - min[2], 200);
-    this.blob.position.set(cx, -0.5, cz);
+    this.blob.position.set(cx, -0.5 - this.baseH, cz);
+    this.grid.position.y = -1 - this.baseH;
     this.blob.scale.set(span * 1.8, span * 1.8, 1);
     if (this.mode === 'realistic') this.layoutTable();
     // Sun from the upper left-front; shadow camera hugs the design.
@@ -405,6 +419,32 @@ export class Viewport {
     sc.updateProjectionMatrix();
 
     this.restyle();
+  }
+
+  /** Cute moulded wooden plinths under root bodies that ask for one (two rounded tiers following the footprint). */
+  private buildWoodBases() {
+    const BASE = 24;
+    this.baseH = 0;
+    for (const m of this.store.solved.modules) {
+      if (m.node.parent || m.node.type !== 'body' || m.node.params.woodBase !== true) continue;
+      this.baseH = BASE;
+      const tier = (grow: number, depth: number, bevel: number, bottom: number) => {
+        const ring = offsetConvex(m.base.pts, grow);
+        const shape = new THREE.Shape(ring.map((q) => {
+          const w = toWorld(m.base, q, 0);
+          return new THREE.Vector2(w[0], -w[2]);
+        }));
+        const geo = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 4, curveSegments: 4 });
+        geo.rotateX(-Math.PI / 2);
+        const mesh = new THREE.Mesh(geo, this.woodMat);
+        mesh.position.y = bottom + bevel;
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        this.model.add(mesh);
+      };
+      tier(19, 10, 3, -BASE); // wide foot
+      tier(8, 4, 2, -8); // top step the glass stands on
+    }
   }
 
   /** Lead came / solder seams: an oval bead along every edge, oriented between the adjacent panes, plus solder blobs at the joints. */
@@ -478,7 +518,7 @@ export class Viewport {
     for (const m of this.paneMeshes) {
       const pane: Pane = m.userData.pane;
       const previewing = !this.capturing && brushGlass && this.preview.has(pane.id);
-      const glass = previewing ? brushGlass : glassById(design.paint?.[pane.id]);
+      const glass = previewing ? brushGlass : glassById(design.paint?.[pane.paintId ?? pane.id]);
       if (real) {
         const set = realisticGlass(glass);
         m.material = set.filter;
@@ -524,7 +564,8 @@ export class Viewport {
     this.handleMeshes = [];
     if (sm && this.brush === null) {
       sm.handles.forEach((h, i) => {
-        const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), i === this.hoverHandle ? this.mats.handleHover : this.mats.handle);
+        const mat = i === this.hoverHandle ? this.mats.handleHover : h.kind === 'count' ? this.mats.handleCount : h.kind === 'shape' ? this.mats.handleShape : this.mats.handle;
+        const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), mat);
         mesh.position.set(...h.pos);
         mesh.userData = { handle: h, index: i };
         mesh.renderOrder = 20;
@@ -608,6 +649,43 @@ export class Viewport {
     }
     this.renderFrame();
     this.labelRenderer.render(this.scene, this.camera);
+    this.onFrame();
+  }
+
+  /** Screen position (px inside the viewport) of a world point, or null when behind the camera. */
+  screenPos(p: THREE.Vector3): { x: number; y: number } | null {
+    const v = p.clone().project(this.camera);
+    if (v.z > 1) return null;
+    return { x: ((v.x + 1) / 2) * this.host.clientWidth, y: ((1 - v.y) / 2) * this.host.clientHeight };
+  }
+
+  get dragging(): boolean {
+    return this.drag !== null && this.drag.kind !== 'click';
+  }
+
+  /** What is under a screen point: a module (via its glass) and the spot on the table. */
+  pickAt(clientX: number, clientY: number): { moduleId: string | null; ground: [number, number] | null } {
+    const r = this.renderer.domElement.getBoundingClientRect();
+    if (clientX < r.left || clientX > r.right || clientY < r.top || clientY > r.bottom) return { moduleId: null, ground: null };
+    this.pointer.set(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
+    this.raycaster.setFromCamera(this.pointer, this.camera);
+    const hit = this.raycaster.intersectObjects(this.paneMeshes, false)[0];
+    const g = this.groundPoint();
+    return { moduleId: hit ? (hit.object.userData.pane as Pane).moduleId : null, ground: g ? [Math.round(g.x / 10) * 10, Math.round(g.z / 10) * 10] : null };
+  }
+
+  private showHud(text: string | null, e?: PointerEvent) {
+    if (!text) {
+      this.hud.classList.remove('show');
+      return;
+    }
+    this.hud.textContent = text;
+    this.hud.classList.add('show');
+    if (e) {
+      const r = this.host.getBoundingClientRect();
+      this.hud.style.left = `${e.clientX - r.left + 16}px`;
+      this.hud.style.top = `${e.clientY - r.top + 14}px`;
+    }
   }
 
   private renderFrame() {
@@ -751,9 +829,11 @@ export class Viewport {
         const brush = this.brush;
         this.store.update((d) => {
           const paint = { ...(d.paint ?? {}) };
+          const byId = new Map(this.store.solved.panes.map((p) => [p.id, p.paintId ?? p.id]));
           for (const id of ids) {
-            if (brush === 'clear') delete paint[id];
-            else paint[id] = brush;
+            const key = byId.get(id) ?? id;
+            if (brush === 'clear') delete paint[key];
+            else paint[key] = brush;
           }
           d.paint = paint;
         });
@@ -816,6 +896,8 @@ export class Viewport {
         }, false);
       }
       this.onHoverInfo(`${d.handle.label}: ${+v.toFixed(2)}${d.spec.unit ? ' ' + d.spec.unit : ''}   (hold ⌥ for fine steps)`);
+      const shown = d.spec.int ? String(v) : d.spec.unit === 'mm' ? `${Math.round(v)} mm` : d.spec.unit ? `${+v.toFixed(1)} ${d.spec.unit}` : `${Math.round(v * 100)} %`;
+      this.showHud(`${d.handle.label}  ${shown}`, e);
       return;
     }
     if (d?.kind === 'move') {
@@ -831,6 +913,7 @@ export class Viewport {
         if (m) m.position = [nx, nz];
       }, false);
       this.onHoverInfo(`Position ${nx}, ${nz} mm   (snaps to 10 mm, hold ⌥ for 1 mm)`);
+      this.showHud(null);
       return;
     }
     if (d) return;
@@ -858,9 +941,10 @@ export class Viewport {
     }
     this.renderer.domElement.style.cursor = hit?.kind === 'handle' ? 'grab' : hit?.kind === 'pane' ? 'pointer' : '';
     this.store.hover(hit?.kind === 'pane' ? hit.pane.id : null);
+    this.showHud(hit?.kind === 'handle' ? `${hit.handle.label}${hit.handle.kind === 'count' ? '  ↕ drag for more / fewer' : ''}` : null, e);
     this.onHoverInfo(
       hit?.kind === 'handle' ? `Drag to change ${hit.handle.label.toLowerCase()}`
-      : hit?.kind === 'pane' ? `Pane ${hit.pane.id} · ${hit.pane.kind} · ${glassById(this.store.design.paint?.[hit.pane.id]).name}`
+      : hit?.kind === 'pane' ? `Pane ${hit.pane.id} · ${hit.pane.kind} · ${glassById(this.store.design.paint?.[hit.pane.paintId ?? hit.pane.id]).name}`
       : '',
     );
   };
@@ -880,6 +964,7 @@ export class Viewport {
     this.drag = null;
     this.controls.enabled = true;
     this.dragAxis.visible = false;
+    this.showHud(null);
     if (!d) return;
     if (d.kind === 'handle' || (d.kind === 'move' && d.moved)) {
       this.store.set(this.store.design, { commit: true });

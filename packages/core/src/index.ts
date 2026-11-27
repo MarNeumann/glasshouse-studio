@@ -8,3 +8,4 @@ export * from './pdf.ts';
 export * from './glass.ts';
 export * from './glasstex.ts';
 export * from './examples.ts';
+export * from './joins.ts';

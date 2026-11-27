@@ -436,3 +436,68 @@ kbd { font: 700 11px ui-rounded, system-ui; border-radius: 5px; padding: 1px 5px
 .home-del svg { width: 16px; height: 16px; }
 .home-card:hover .home-del { opacity: 1; }
 .home-del.armed { opacity: 1; background: var(--danger); color: #fff; padding: 0 10px; }
+
+/* value bubble next to the cursor */
+.hud {
+  position: absolute; z-index: 6; pointer-events: none; opacity: 0; transform: translateY(4px); transition: opacity 0.1s, transform 0.1s;
+  background: var(--ink-strong); color: #fff; font-weight: 800; font-size: 12.5px; padding: 4px 10px; border-radius: 999px; white-space: nowrap;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.2);
+}
+.hud.show { opacity: 1; transform: none; }
+
+.drag-ghost {
+  position: fixed; z-index: 70; pointer-events: none; width: 52px; height: 46px; border-radius: 14px; display: grid; place-items: center;
+  transform: translate(-50%, -60%) rotate(-6deg); background: var(--card); border: 1px solid var(--border); box-shadow: var(--shadow-lift);
+}
+.drag-ghost svg { width: 28px; height: 28px; }
+.drag-ghost.sky { color: var(--blue); } .drag-ghost.peach { color: var(--terra); } .drag-ghost.pink { color: var(--rose); }
+
+/* floating quick bar above the selected part */
+.quickbar {
+  position: absolute; left: 0; top: 0; z-index: 5; display: none; align-items: center; gap: 3px; padding: 4px;
+  background: rgba(255, 253, 248, 0.97); border: 1px solid var(--border); border-radius: 999px; box-shadow: var(--shadow-lift);
+  transition: opacity 0.12s; white-space: nowrap; will-change: transform;
+}
+.quickbar.show { display: flex; }
+.qb {
+  border: none; background: transparent; border-radius: 999px; padding: 5px 10px; cursor: pointer; display: inline-flex; align-items: center; gap: 5px;
+  font-size: 12.5px; color: var(--ink); font-weight: 600; height: 32px;
+}
+.qb b { font-weight: 800; color: var(--ink-strong); }
+.qb svg { width: 20px; height: 20px; }
+.qb.icon { padding: 5px 7px; color: var(--terra); }
+.qb.step { width: 28px; padding: 0; justify-content: center; font-size: 18px; font-weight: 800; }
+.qb:hover { background: var(--card-2); }
+.qb.on { background: var(--yellow-soft); box-shadow: inset 0 0 0 1px var(--yellow); }
+.qb.danger { color: var(--danger); }
+.qb-sep { width: 1px; height: 22px; background: var(--border); margin: 0 3px; }
+.qb-val { font-weight: 800; font-size: 12.5px; color: var(--ink-strong); min-width: 52px; text-align: center; }
+.qb-label { font-size: 11px; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); margin: 0 2px 0 4px; }
+
+/* ---- tidy top bar */
+.topbar { gap: 10px; }
+.brand i { width: 34px; height: 34px; }
+.crumbs { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.crumb { border: none; background: transparent; font-weight: 700; color: var(--muted); padding: 6px 8px; border-radius: 8px; cursor: pointer; }
+.crumb:hover { color: var(--ink-strong); background: var(--card); }
+.crumb-sep svg { width: 16px; height: 16px; color: var(--muted); transform: rotate(-90deg); }
+.crumbs .name-tag { margin-left: 0; width: 260px; font-size: 15px; }
+.seg { display: inline-flex; background: var(--card); border: 1px solid var(--border); border-radius: 999px; padding: 2px; box-shadow: 0 1px 2px rgba(90, 73, 53, 0.06); }
+.seg-btn { width: 34px; height: 30px; border: none; background: transparent; border-radius: 999px; display: grid; place-items: center; cursor: pointer; color: var(--ink); }
+.seg-btn svg { width: 18px; height: 18px; }
+.seg-btn:hover:not(:disabled) { background: var(--card-2); }
+.seg-btn:disabled { opacity: 0.3; cursor: default; }
+.more-btn { padding: 7px 10px; }
+.menu { width: 240px; padding: 6px; }
+.menu-item {
+  display: grid; grid-template-columns: 22px 1fr auto; align-items: center; gap: 8px; width: 100%; border: none; background: transparent;
+  padding: 7px 8px; border-radius: 10px; cursor: pointer; text-align: left; color: var(--ink-strong);
+}
+.menu-item span svg { width: 18px; height: 18px; color: var(--muted); }
+.menu-item b { font-weight: 700; }
+.menu-item:hover { background: var(--card-2); }
+.menu-item.on { background: var(--yellow-soft); }
+.menu-sep { height: 1px; background: var(--border); margin: 4px 6px; }
+.menu-note { display: flex; align-items: center; gap: 8px; padding: 7px 8px; font-size: 12.5px; color: var(--muted); font-weight: 600; }
+.menu-note svg { width: 18px; height: 18px; }
+.menu-note.on { color: var(--teal-deep); }

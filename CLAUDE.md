@@ -31,3 +31,7 @@ Editor for glass terrariums: parametric modules → planar labelled glass panes 
 * Projects live in IndexedDB (`apps/editor/src/projects.ts`); `home.ts` is the picker + session (autosave, thumbnails via
   `viewport.thumbnail(design)`, which renders any design without touching the open one). Examples: `packages/core/src/examples.ts`
   with photos in `apps/editor/public/reference/`.
+* Joins: `packages/core/src/joins.ts` subtracts other stacks' convex module solids from each pane (half-space clipping).
+  Split panes keep `paintId` = original id — always look up glass with `pane.paintId ?? pane.id`.
+* Handles carry `kind` (size/count/shape); the quick bar (`apps/editor/src/quickbar.ts`) follows the selection via
+  `viewport.onFrame` + `screenPos`.

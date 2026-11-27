@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  PRESETS, createDesign, createModule, designStats, dot, exportPdf, flattenDesign, parseDesign,
+  PRESETS, createDesign, createModule, designStats, dot, exportPdf, flattenDesign, parseDesign, paintPanes,
   planarityError, polygonArea2, shapeSignature, solveDesign, sub, ROOF_STYLES, centroid3,
 } from '../src/index.ts';
 import type { Vec2 } from '../src/index.ts';
@@ -255,4 +255,74 @@ describe('examples', () => {
       expect(ex.reference).toMatch(/^reference\/.+\.jpg$/);
     }
   });
+});
+
+describe('joins', () => {
+  const box = (w: number, d: number, h: number, pos: [number, number] = [0, 0]) =>
+    createModule('body', { shape: 'rect', width: w, depth: d, height: h, rows: 1 }, { position: pos });
+
+  it('removes glass inside another stack and keeps the outside, planar', () => {
+    const a = box(400, 200, 200);
+    const b = box(200, 400, 200); // crossing: a plus-shaped plan
+    const s = solveDesign(createDesign('plus', [a, b]));
+    for (const p of s.panes) expect(planarityError(p.pts)).toBeLessThan(1e-6);
+    // No pane centroid may lie strictly inside the other box.
+    const inside = (c: number[], w: number, d: number) => Math.abs(c[0]) < w / 2 - 1 && Math.abs(c[2]) < d / 2 - 1;
+    for (const p of s.panes) {
+      const c = centroid3(p.pts);
+      const other = p.moduleId === a.id ? [200, 400] : [400, 200];
+      expect(inside(c, other[0], other[1])).toBe(false);
+    }
+    // Long walls of A are split around B: pieces get suffixes and keep their paint id.
+    expect(s.panes.some((p) => /a$/.test(p.id) && p.paintId)).toBe(true);
+    // Plus-shaped plan: 4 arms × (200 mm end + 2 × 100 mm sides) = 1600 mm of wall, 200 mm high.
+    const total = s.panes.reduce((t, p) => t + Math.abs(polygonArea2(flattenDesign({ ...s, panes: [p] }, { group: false })[0].outline)), 0);
+    expect(total).toBeCloseTo(1600 * 200, -2);
+  });
+
+  it('a tower through a roof splits the roof pane instead of leaving a hole', () => {
+    const hall = createModule('body', { shape: 'rect', width: 500, depth: 300, height: 150, rows: 1 });
+    const roof = createModule('roof', { style: 'gable', height: 120 }, { parent: hall.id });
+    const tower = createModule('body', { shape: 'rect', width: 80, depth: 80, height: 400, rows: 1 }, { position: [120, -60] });
+    const s = solveDesign(createDesign('t', [hall, roof, tower]));
+    const roofPieces = s.panes.filter((p) => p.moduleId === roof.id && p.paintId === `${'R1'}-1`);
+    expect(roofPieces.length).toBeGreaterThan(1);
+    for (const p of s.panes) expect(planarityError(p.pts)).toBeLessThan(1e-6);
+  });
+
+  it('stacked modules in the same group are not cut', () => {
+    const d = PRESETS.find((p) => p.id === 'lantern')!.make();
+    const before = d.modules.length;
+    const s = solveDesign(d);
+    expect(s.panes.every((p) => !p.paintId)).toBe(true);
+    expect(d.modules.length).toBe(before);
+  });
+
+  it('painting a split pane paints all its pieces', () => {
+    const a = box(400, 200, 200);
+    const b = box(200, 400, 200);
+    const d = paintPanes(createDesign('plus', [a, b]), { module: 'B1', face: 1 }, 'ruby').design;
+    const pieces = solveDesign(d).panes.filter((p) => p.moduleId === a.id && p.face === 1);
+    expect(pieces.length).toBeGreaterThan(1);
+    const glasses = flattenDesign(solveDesign(d)).filter((f) => f.ids.some((id) => id.startsWith('B1-1'))).map((f) => f.glass);
+    expect(new Set(glasses)).toEqual(new Set(['ruby']));
+  });
+});
+
+describe('continuous eaves', () => {
+  for (const [style, shape] of [['pyramid', 'polygon'], ['dome', 'polygon'], ['hip', 'rect'], ['gable', 'rect'], ['pyramid', 'rect']] as const) {
+    it(`${style} on ${shape}: roof glass runs on past the walls in one planar piece`, () => {
+      const body = createModule('body', { shape, sides: 6, diameter: 300, width: 360, depth: 240, height: 200 });
+      const roof = createModule('roof', { style, height: 150, rows: style === 'dome' ? 3 : 1, overhang: 30, eaveStyle: 'continuous', eaveArch: 'swag', eaveArchRise: 10 }, { parent: body.id });
+      const s = solveDesign(createDesign('c', [body, roof]));
+      expect(s.warnings).toEqual([]);
+      expect(s.panes.some((p) => p.kind === 'eave')).toBe(false);
+      const roofPanes = s.panes.filter((p) => p.moduleId === roof.id);
+      for (const p of roofPanes) expect(planarityError(p.pts)).toBeLessThan(1e-6);
+      // The lowest roof point is below the wall top (the glass runs on over it) and outside the footprint.
+      const minY = Math.min(...roofPanes.flatMap((p) => p.pts.map((q) => q[1])));
+      expect(minY).toBeLessThan(200 - 1);
+      for (const f of flattenDesign(s)) expect(f.warnings).toEqual([]);
+    });
+  }
 });
