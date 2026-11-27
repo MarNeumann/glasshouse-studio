@@ -1,0 +1,10 @@
+node_modules
+dist
+target
+.DS_Store
+*.local
+apps/editor/src-tauri/gen
+
+# Reference photos are third-party images: kept locally, not published.
+docs/reference/*.jpg
+apps/editor/public/reference/*.jpg

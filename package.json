@@ -1,0 +1,26 @@
+{
+  "name": "glasshouse-studio",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "workspaces": [
+    "packages/core",
+    "packages/mcp",
+    "apps/editor"
+  ],
+  "scripts": {
+    "dev": "npm run dev -w @glasshouse/editor",
+    "build:web": "npm run build -w @glasshouse/editor",
+    "build:mcp": "npm run build -w @glasshouse/mcp",
+    "tauri": "npm run tauri -w @glasshouse/editor --",
+    "typecheck": "tsc -p packages/core && tsc -p packages/mcp && tsc -p apps/editor",
+    "test": "vitest run --root packages/core",
+    "mcp": "npm run -s build -w @glasshouse/mcp 1>&2 && node packages/mcp/dist/index.js",
+    "tauri:build": "npm run tauri -w @glasshouse/editor -- build"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.9.0",
+    "vitest": "^3.2.0"
+  }
+}
