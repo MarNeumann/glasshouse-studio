@@ -196,17 +196,6 @@ export class Tour {
         },
       },
       {
-        kind: 'task',
-        text: 'Last touch: click the <b>walls</b>, then <b>Wood base</b> in the bar above them.',
-        target: () => this.el('[data-qb="woodbase"]')(),
-        enter: () => this.select(this.body()),
-        done: () => this.body()?.params.woodBase === true,
-        doIt: () => {
-          const b = this.body();
-          if (b) this.actions.setParams(b.id, { woodBase: true });
-        },
-      },
-      {
         id: 'end',
         kind: 'info',
         text: 'Ta-da! You built it all by yourself! Paint it with stained glass, print the pieces, or keep on building. You can replay this tour from the <b>⋯</b> menu.',
@@ -276,6 +265,8 @@ export class Tour {
         d.name = 'My first glasshouse';
         if (ref) d.reference = ref;
       });
+      // Look down onto the empty table from a friendly height (not flat along the table top).
+      this.viewport.frame(true, 3.4, [0.55, 0.52, 0.66]);
     }
     this.i++;
     if (this.i >= this.steps.length) return this.finish();

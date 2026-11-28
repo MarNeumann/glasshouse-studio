@@ -77,7 +77,7 @@ export const BODY_SPECS: ParamSpec[] = [
     help: 'Top size relative to the bottom. <1 leans walls inward, >1 flares them out.' },
   { key: 'door', kind: 'number', label: 'Door on face', min: 0, max: 24, step: 1, int: true, default: 0,
     help: 'Face number (1…n) that gets a door; 0 = no door. Door panes are marked on the cut sheets.' },
-  { key: 'woodBase', kind: 'bool', label: 'Wooden base', default: false, when: isRoot,
+  { key: 'woodBase', kind: 'bool', label: 'Wooden base', default: true, when: isRoot,
     help: 'Stand it on a little moulded wooden plinth (just for looks; not part of the cut sheets).' },
   { key: 'floor', kind: 'bool', label: 'Glass floor', default: false, when: isRoot,
     help: 'Add a glass bottom pane (off when it stands on a tray or wooden base).' },

@@ -127,7 +127,7 @@ export class Actions {
   }
 
   addLanternOn(parentId: string) {
-    const body = createModule('body', { height: 80, rows: 1, scale: 0.8 }, { parent: parentId, name: 'Lantern' });
+    const body = createModule('body', { height: 80, rows: 1, scale: 1 }, { parent: parentId, name: 'Lantern' });
     const cap = createModule('roof', { style: 'pyramid', height: 70 }, { parent: body.id, name: 'Lantern cap' });
     this.store.update((d) => d.modules.push(body, cap));
     this.store.select(body.id);

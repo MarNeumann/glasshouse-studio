@@ -675,9 +675,9 @@ export class Viewport {
     return { center, pos: center.clone().add(dir.clone().normalize().multiplyScalar(dist)) };
   }
 
-  /** Fit the design in view; `pad` > 1 leaves more room around it. */
-  frame(animate = true, pad = 1.02) {
-    const dir = this.camera.position.clone().sub(this.controls.target).normalize();
+  /** Fit the design in view; `pad` > 1 leaves more room around it; `from` sets the viewing direction (else kept). */
+  frame(animate = true, pad = 1.02, from?: [number, number, number]) {
+    const dir = from ? new THREE.Vector3(...from).normalize() : this.camera.position.clone().sub(this.controls.target).normalize();
     if (dir.lengthSq() < 0.5) dir.set(0.6, 0.42, 0.68);
     const { center, pos } = this.framing(dir, pad);
     if (!animate) {

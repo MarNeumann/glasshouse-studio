@@ -42,6 +42,20 @@
         content: ''; position: absolute; left: 50%; top: -9px; width: 64px; height: 18px; transform: translateX(-50%) rotate(3deg);
         background: rgba(255, 255, 255, 0.55); box-shadow: 0 1px 2px rgba(0,0,0,0.08);
       }
+      /* Ready: the loading bar turns into the "come in" button (its click also lets the music and sounds start). */
+      #loading .go {
+        display: none; margin: 22px 0 12px; padding: 14px 34px 15px; border: 0; border-radius: 99px; cursor: pointer;
+        font: inherit; font-size: 18px; font-weight: 800; color: #fff; letter-spacing: 0.01em;
+        background: linear-gradient(180deg, #f5be45, #ea8f55); box-shadow: 0 4px 0 #c8703c, 0 12px 24px rgba(160, 90, 30, 0.28);
+        transition: transform 0.12s, box-shadow 0.12s; animation: ld-pop 0.35s cubic-bezier(.3,1.6,.5,1);
+      }
+      #loading .go:hover { transform: translateY(-2px); box-shadow: 0 6px 0 #c8703c, 0 16px 28px rgba(160, 90, 30, 0.3); }
+      #loading .go:active { transform: translateY(3px); box-shadow: 0 1px 0 #c8703c, 0 6px 14px rgba(160, 90, 30, 0.25); }
+      #loading .go:focus { outline: none; }
+      #loading.ready .go { display: block; }
+      #loading.ready .bar { display: none; }
+      #loading.ready { cursor: pointer; }
+      @keyframes ld-pop { from { transform: scale(0.6); opacity: 0; } to { transform: none; opacity: 1; } }
     </style>
   </head>
   <body>
@@ -51,6 +65,7 @@
       <div class="stage">
         <h1>Glasshouse Studio</h1>
         <div class="bar"><i></i></div>
+        <button class="go" type="button">Let’s go ✨</button>
         <div class="note">Warming up the soldering iron…</div>
       </div>
     </div>
@@ -61,7 +76,7 @@
         var el = document.querySelector('#loading .note'), i = 0;
         var t = setInterval(function () {
           var l = document.getElementById('loading');
-          if (!l || l.classList.contains('done')) return clearInterval(t);
+          if (!l || l.classList.contains('done') || l.classList.contains('ready')) return clearInterval(t);
           i = (i + 1) % lines.length; el.style.opacity = 0;
           setTimeout(function () { el.textContent = lines[i]; el.style.opacity = 1; }, 250);
         }, 1700);

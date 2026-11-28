@@ -42,15 +42,34 @@ migrateLegacyDesign().then(async () => {
   } else if (!(await home.reopenLast())) {
     await home.newFromExample(EXAMPLES[0]);
   }
-  // The first project is on the table: let the loading screen go after a frame or two.
+  // The first project is on the table: the loading bar turns into a "Let's go" button. Its click is the user gesture
+  // browsers need before any sound — so music and sound effects start right with it.
   requestAnimationFrame(() => requestAnimationFrame(() => {
     const loading = document.getElementById('loading');
-    loading?.classList.add('done');
-    sfx.sparkle();
-    setTimeout(() => loading?.remove(), 600);
+    if (!loading) return;
+    const note = loading.querySelector<HTMLElement>('.note');
+    if (note) note.textContent = 'All set — come on in!';
+    loading.classList.add('ready');
+    const go = loading.querySelector<HTMLButtonElement>('.go');
+    go?.focus();
+    const enter = () => {
+      loading.removeEventListener('click', enter);
+      window.removeEventListener('keydown', onKey);
+      loading.classList.add('done');
+      sfx.sparkle();
+      setTimeout(() => loading.remove(), 600);
+      // First visit: show the finished house, the key tools, then build it together.
+      if (!Tour.seen) setTimeout(() => tour.start(), 700);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        enter();
+      }
+    };
+    loading.addEventListener('click', enter);
+    window.addEventListener('keydown', onKey);
   }));
-  // First visit: show the finished house, the key tools, then build it together.
-  if (!Tour.seen) setTimeout(() => tour.start(), 900);
 });
 const tour = new Tour(store, viewport, actions, home);
 // Background music (⋯ menu): starts with the first click — webviews block sound before that.
@@ -111,7 +130,7 @@ window.addEventListener('keydown', (e) => {
 });
 
 // Expose for debugging in the devtools console.
-Object.assign(window, { glasshouse: { store, viewport, actions } });
+Object.assign(window, { glasshouse: { store, viewport, actions, music } });
 
 // ---- whimsical sound design
 // Any button: a tiny pop (specific actions add their own sound on top).

@@ -39,3 +39,6 @@ Editor for glass terrariums: parametric modules → planar labelled glass panes 
   task steps detect completion and then wait for a click. Loading screen lives in `apps/editor/index.html`.
 * Surfaces get light imperfections (`imperfections.ts`): injected via onBeforeCompile for mapped materials, or used
   as roughness maps (glass shine, metals). Scanned woods (Poly Haven CC0) are in `public/tex`, see `applyPbr()`.
+* Music: audio files in `apps/editor/music/` are bundled automatically (import.meta.glob) and played via `<audio>`;
+  settings in `apps/editor/src/music.config.ts` (shuffle, volume, SoundCloud fallback when the folder is empty).
+  Sound can only start with a user gesture — the "Let's go" button on the loading screen is that gesture.
