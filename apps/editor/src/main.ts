@@ -58,8 +58,18 @@ migrateLegacyDesign().then(async () => {
       loading.classList.add('done');
       sfx.sparkle();
       setTimeout(() => loading.remove(), 600);
+      // Dev aid: `VITE_TOUR_STEP=6 npm run tauri dev` jumps straight to that tour step (on the default house).
+      const devStep = import.meta.env.DEV ? Number(import.meta.env.VITE_TOUR_STEP ?? NaN) : NaN;
+      if (Number.isFinite(devStep)) {
+        setTimeout(async () => {
+          await home.newFromExample(EXAMPLES[0]);
+          const body = store.design.modules.find((m) => m.type === 'body' && !m.parent);
+          if (body) actions.setParams(body.id, { rows: 2 }); // so the "rows → 1" task isn't already done
+          tour.start(devStep);
+        }, 700);
+      }
       // First visit: show the finished house, the key tools, then build it together.
-      if (!Tour.seen) setTimeout(() => tour.start(), 700);
+      else if (!Tour.seen) setTimeout(() => tour.start(), 700);
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Enter' || e.key === ' ') {

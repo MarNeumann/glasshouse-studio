@@ -43,21 +43,17 @@
         background: rgba(255, 255, 255, 0.55); box-shadow: 0 1px 2px rgba(0,0,0,0.08);
       }
       /* Ready: the loading bar turns into the "come in" button (its click also lets the music and sounds start). */
+      /* Same look as the tour's "Yes, let's build!" choice: a sunny yellow pill with a play arrow that nudges. */
       #loading .go {
-        display: none; align-items: center; gap: 14px; margin: 24px 0 14px; padding: 8px 8px 8px 26px; border: 0; border-radius: 99px;
-        cursor: pointer; font: inherit; font-size: 17px; font-weight: 800; letter-spacing: 0.01em; color: #fff8ea;
-        background: #4a3826; box-shadow: 0 3px 0 #2f2318, 0 14px 26px rgba(74, 56, 38, 0.28);
-        transition: transform 0.15s, box-shadow 0.15s, background 0.15s; animation: ld-pop 0.4s cubic-bezier(.3,1.5,.5,1);
+        display: none; align-items: center; gap: 10px; margin: 24px 0 14px; padding: 15px 30px 17px 24px; border: 0; border-radius: 999px;
+        cursor: pointer; font: inherit; font-size: 20px; font-weight: 800; color: #5b4630;
+        background: #f7d453; box-shadow: inset 0 -4px 0 #dbb32c, 0 2px 0 #eadfc1, 0 12px 26px rgba(150, 110, 30, 0.22);
+        transition: transform 0.15s, filter 0.15s; animation: ld-pop 0.4s cubic-bezier(.3,1.5,.5,1), ld-nudge 1.6s 0.6s ease-in-out infinite;
       }
-      #loading .go .arrow {
-        display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%;
-        background: linear-gradient(180deg, #f5be45, #ea8f55); box-shadow: inset 0 -2px 0 rgba(150, 70, 20, 0.25);
-        transition: transform 0.2s cubic-bezier(.3,1.5,.5,1);
-      }
-      #loading .go .arrow svg { width: 18px; height: 18px; display: block; }
-      #loading .go:hover { background: #57422d; transform: translateY(-1px); box-shadow: 0 4px 0 #2f2318, 0 18px 30px rgba(74, 56, 38, 0.3); }
-      #loading .go:hover .arrow { transform: translateX(4px); }
-      #loading .go:active { transform: translateY(2px); box-shadow: 0 1px 0 #2f2318, 0 8px 16px rgba(74, 56, 38, 0.25); }
+      #loading .go::before { content: '\25B6'; color: #c0623a; font-size: 14px; }
+      #loading .go:hover { filter: brightness(1.04); animation-play-state: running, paused; transform: translateY(-1px); }
+      #loading .go:active { transform: translateY(2px); box-shadow: inset 0 -2px 0 #dbb32c, 0 1px 0 #eadfc1, 0 6px 14px rgba(150, 110, 30, 0.2); }
+      @keyframes ld-nudge { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(4px); } }
       #loading .go:focus { outline: none; }
       #loading.ready .go { display: inline-flex; }
       #loading.ready .bar { display: none; }
@@ -72,7 +68,7 @@
       <div class="stage">
         <h1>Glasshouse Studio</h1>
         <div class="bar"><i></i></div>
-        <button class="go" type="button">Let’s go<span class="arrow" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10h11M10.5 5l5 5-5 5"/></svg></span></button>
+        <button class="go" type="button">Let’s go!</button>
         <div class="note">Warming up the soldering iron…</div>
       </div>
     </div>

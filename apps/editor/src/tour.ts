@@ -29,6 +29,8 @@ interface Step {
   prepare?: () => void;
   /** Done-condition depends on the page, not the design: re-checked every frame. */
   watchDom?: boolean;
+  /** About the side panel: the bubble moves next to it (bottom-right, tail pointing at it) and the panel glows. */
+  panel?: boolean;
 }
 
 export class Tour {
@@ -41,6 +43,9 @@ export class Tour {
   private unsub: (() => void) | null = null;
   private praised = false;
   private prepared = -1;
+  /** Which side of the viewport the bubble is on (moves next to the side panel for panel steps). */
+  private side: 'left' | 'right' = 'left';
+  private renderToken = 0;
 
   constructor(private store: Store, private viewport: Viewport, private actions: Actions, private home: Home) {
     this.root.className = 'pip-chat';
@@ -129,6 +134,7 @@ export class Tour {
       },
       {
         kind: 'task',
+        panel: true,
         text: 'This is the <b>side panel</b> — it shows everything about the part you picked. Set <b>Rows</b> to <b>1</b>, so each side is one tall pane of glass.',
         target: () => (document.querySelector<HTMLElement>('.page.show input[data-key="rows"]')?.closest('.field') as HTMLElement | null) ?? this.el('.inspector')(),
         enter: () => {
@@ -143,6 +149,7 @@ export class Tour {
       },
       {
         kind: 'info',
+        panel: true,
         text: 'The things you need most are on top. Rarer settings — doors, taper, exact placement — are tucked away under <b>More options</b>.',
         target: () => this.el('.page.show details.advanced summary')() ?? this.el('.inspector')(),
       },
@@ -243,6 +250,7 @@ export class Tour {
     document.body.classList.remove('touring');
     this.viewport.autoRotate = false;
     this.root.classList.remove('show');
+    document.body.classList.remove('tour-panel');
     this.spot.classList.remove('show');
     cancelAnimationFrame(this.raf);
     clearInterval(this.typing);
@@ -298,21 +306,67 @@ export class Tour {
     if (s.kind === 'task' && s.done?.()) this.check();
   }
 
-  /** Draw the speech bubble; `canContinue` shows the ▼ and makes the bubble clickable. */
+  /** Draw the speech bubble. When it changes sides it poofs away and plops back in at its new spot. */
   private render(text: string, canContinue: boolean) {
+    const side = this.steps[this.i]?.panel ? 'right' : 'left';
+    const token = ++this.renderToken;
+    const old = this.root.querySelector<HTMLElement>('.pip-bubble');
+    if (old && this.root.classList.contains('show') && side !== this.side) {
+      this.side = side;
+      clearInterval(this.typing);
+      this.typing = 0;
+      old.classList.add('poof');
+      this.puff(old);
+      sfx.bubbleOut();
+      setTimeout(() => {
+        if (token !== this.renderToken) return;
+        this.draw(text, canContinue, true);
+        sfx.bubbleIn();
+      }, 240);
+      return;
+    }
+    this.side = side;
+    this.draw(text, canContinue, false);
+  }
+
+  /** A little puff of dots where the bubble was. */
+  private puff(bubble: HTMLElement) {
+    const host = this.root.parentElement;
+    if (!host) return;
+    const r = bubble.getBoundingClientRect();
+    const h = host.getBoundingClientRect();
+    const cx = r.left + r.width / 2 - h.left;
+    const cy = r.top + r.height / 2 - h.top;
+    for (let k = 0; k < 9; k++) {
+      const a = (k / 9) * Math.PI * 2 + Math.random() * 0.4;
+      const d = document.createElement('i');
+      d.className = 'pip-puff';
+      const size = 8 + Math.random() * 10;
+      d.style.cssText = `left:${cx + Math.cos(a) * r.width * 0.3}px;top:${cy + Math.sin(a) * r.height * 0.3}px;width:${size}px;height:${size}px;` +
+        `--dx:${Math.cos(a) * (40 + Math.random() * 40)}px;--dy:${Math.sin(a) * (30 + Math.random() * 30)}px`;
+      host.append(d);
+      setTimeout(() => d.remove(), 600);
+    }
+  }
+
+  /** Draw the speech bubble; `canContinue` shows the ▼ and makes the bubble clickable. */
+  private draw(text: string, canContinue: boolean, plopIn: boolean) {
     const s = this.steps[this.i];
     const ready = s.kind === 'ready';
-    this.root.className = `pip-chat show ${ready ? 'ready' : ''}`;
+    this.root.className = `pip-chat show ${ready ? 'ready' : ''} ${s.panel ? 'right' : ''}`;
+    document.body.classList.toggle('tour-panel', !!s.panel);
     this.root.innerHTML = `
       <div class="pip-row">
-        <div class="pip-bubble ${canContinue && !ready ? 'clickable' : ''}">
+        <div class="pip-bubble ${canContinue && !ready ? 'clickable' : ''} ${plopIn ? 'plop-in' : ''}">
           <p class="pip-text"></p>
           ${ready ? `<div class="pip-options"><button class="pip-choice yes">Yes, let's build!</button></div>` : ''}
           <div class="pip-foot">
-            ${s.kind === 'task' && !canContinue && s.doIt ? '<button class="pip-help">Do it for me</button>' : '<span></span>'}
-            ${canContinue && !ready ? '<span class="pip-more">▼</span>' : ''}
+            <span class="pip-foot-right">
+              ${ready ? '<button class="pip-skip" title="Not now">maybe later</button>' : ''}
+              ${s.kind === 'task' && !canContinue && s.doIt ? '<button class="pip-help">do it for me</button>' : ''}
+              ${canContinue && !ready ? '<span class="pip-more">▼</span>' : ''}
+            </span>
           </div>
-          ${s.id !== 'end' ? `<button class="pip-skip" title="${ready ? 'Not now' : 'Skip the tour'}">${ready ? 'maybe later' : 'skip'}</button>` : ''}
         </div>
       </div>`;
 

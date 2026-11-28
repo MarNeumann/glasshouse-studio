@@ -662,3 +662,55 @@ body.touring .ref-panel { max-height: calc(100% - 56px - 250px); }
 .mini-switch::after { content: ''; position: absolute; left: 2px; top: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,0.2); transition: left 0.15s; }
 .mini-switch.on { background: var(--teal); }
 .mini-switch.on::after { left: 14px; }
+
+/* Side-panel steps: the bubble sits next to the panel (bottom-right of the viewport) and points at it; the panel glows. */
+.pip-chat.right { left: auto; right: 26px; }
+.pip-chat.right .pip-bubble::after {
+  left: auto; right: -21px; bottom: auto; top: 50%; transform: translateY(-50%); width: 24px; height: 32px;
+  clip-path: path('M0 0 C7 9 15 14 24 16 C15 18 7 23 0 32 Z');
+  filter: drop-shadow(1px 0 0 #eadfc1);
+}
+body.tour-panel .inspector { position: relative; }
+body.tour-panel .inspector::after {
+  content: ''; position: absolute; inset: 6px; border-radius: 20px; pointer-events: none; z-index: 5;
+  box-shadow: 0 0 0 3px rgba(247, 212, 83, 0.9), 0 0 24px 6px rgba(247, 212, 83, 0.35);
+  animation: panel-glow 2.2s ease-in-out infinite;
+}
+@keyframes panel-glow { 50% { box-shadow: 0 0 0 3px rgba(247, 212, 83, 0.55), 0 0 34px 10px rgba(247, 212, 83, 0.22); } }
+
+/* Bubble changing sides: squash + poof away, then plop in from its tail at the new spot. */
+.pip-bubble { transform-origin: 12% 100%; }
+.pip-chat.right .pip-bubble { transform-origin: 100% 50%; }
+.pip-bubble.poof { animation: pip-poof 0.24s cubic-bezier(0.5, 0, 0.9, 0.4) forwards; pointer-events: none; }
+.pip-bubble.plop-in { animation: pip-plop 0.5s cubic-bezier(0.2, 1.6, 0.4, 1) both; }
+@keyframes pip-poof {
+  0% { transform: scale(1); opacity: 1; }
+  35% { transform: scale(1.08, 0.9); opacity: 1; }
+  100% { transform: scale(0.1); opacity: 0; }
+}
+@keyframes pip-plop {
+  0% { transform: scale(0.05); opacity: 0; }
+  40% { transform: scale(1.1, 0.94); opacity: 1; }
+  65% { transform: scale(0.96, 1.04); }
+  100% { transform: scale(1); opacity: 1; }
+}
+.pip-puff {
+  position: absolute; z-index: 8; border-radius: 50%; background: #fffbef; pointer-events: none;
+  box-shadow: 0 1px 0 #eadfc1; transform: translate(-50%, -50%);
+  animation: pip-puff 0.55s ease-out forwards;
+}
+@keyframes pip-puff {
+  0% { transform: translate(-50%, -50%) scale(0.6); opacity: 1; }
+  100% { transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(0.1); opacity: 0; }
+}
+
+/* Bubble footer: "Do it for me" chip on the left, a quiet "skip tour" (and the ▼) on the right. */
+.pip-foot { margin-top: 10px; gap: 12px; }
+.pip-foot-right { display: inline-flex; align-items: center; gap: 12px; margin-left: auto; }
+.pip-skip { position: static; padding: 2px 0; font-size: 11.5px; color: #c9bc9f; }
+.pip-help, .pip-help:hover {
+  text-decoration: none; padding: 2px 0; border-radius: 0; background: none; box-shadow: none; transform: none;
+  font-size: 11.5px; font-weight: 700; color: #c9bc9f;
+}
+.pip-help:hover { color: var(--muted); }
+.pip-bubble { padding-bottom: 16px; }

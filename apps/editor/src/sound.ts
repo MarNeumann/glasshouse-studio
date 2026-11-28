@@ -105,6 +105,19 @@ class Sfx {
     if (!this.gate('drop', 80)) return;
     this.tone({ f: 520, to: 140, dur: 0.16, vol: 0.3 });
   }
+  /** Speech bubble vanishing: a quick, falling "blop" with a little puff of air. */
+  bubbleOut() {
+    if (!this.gate('bubbleOut', 120)) return;
+    this.tone({ f: 720, to: 230, dur: 0.12, vol: 0.22, attack: 0.004 });
+    this.hiss({ dur: 0.1, vol: 0.05, from: 2600, to: 900, q: 1.2 });
+  }
+  /** Speech bubble appearing: a round, rising "plop" with a bubbly overtone. */
+  bubbleIn() {
+    if (!this.gate('bubbleIn', 120)) return;
+    this.tone({ f: 260, to: 820, dur: 0.13, vol: 0.26, attack: 0.006 });
+    this.tone({ f: 1250, to: 1650, dur: 0.08, vol: 0.07, delay: 0.07, attack: 0.003 });
+    this.tone({ f: 1650, to: 2100, dur: 0.06, vol: 0.04, delay: 0.12, attack: 0.003 });
+  }
   /** Buttons and chips: a tiny soft pop. */
   pop() {
     if (!this.gate('pop', 40)) return;
