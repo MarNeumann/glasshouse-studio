@@ -8,3 +8,5 @@ apps/editor/src-tauri/gen
 # Reference photos are third-party images: kept locally, not published.
 docs/reference/*.jpg
 apps/editor/public/reference/*.jpg
+# …except the onboarding photo, which ships with the app.
+!apps/editor/public/reference/hexagon-swag.jpg

@@ -22,9 +22,11 @@ import {
 import { openDesignFile, saveDesignFile, savePdfFile } from './io.ts';
 import { AMBIENCES, type AmbienceTweaks, TABLE_STYLES, envUrl } from './ambience.ts';
 import { swatchUrl } from './materials.ts';
+import { sfx } from './sound.ts';
+import { music } from './music.ts';
 import { mountReference } from './reference.ts';
 import type { Store } from './store.ts';
-import type { RenderMode, Viewport } from './viewport.ts';
+import { type RenderMode, type Viewport, clampToBuild } from './viewport.ts';
 
 // ------------------------------------------------------------------ icons
 
@@ -59,6 +61,8 @@ export const ICONS = {
   sparkle: svg('<path d="M16 3l2.6 7.4L26 13l-7.4 2.6L16 23l-2.6-7.4L6 13l7.4-2.6z" fill="currentColor" stroke="none"/><path d="M25 21l1 3 3 1-3 1-1 3-1-3-3-1 3-1z" fill="currentColor" stroke="none"/>'),
   leaf: svg('<path d="M6 26C6 13 14 6 27 5c0 13-7 21-19 21z" fill="currentColor" stroke="none"/><path d="M6 26c5-6 10-10 16-14" stroke="#fffaf0" stroke-width="1.8"/>'),
   chevron: svg('<path d="M11 13l5 5 5-5"/>'),
+  music: svg('<path d="M12 23V8l14-3v15"/><circle cx="9" cy="23" r="3"/><circle cx="23" cy="20" r="3"/>'),
+  sound: svg('<path d="M6 13h5l7-6v18l-7-6H6z"/><path d="M22 11c2 1.5 2 8.5 0 10M25 8c4 3 4 13 0 16"/>'),
   more: svg('<circle cx="9" cy="16" r="1.8" fill="currentColor"/><circle cx="16" cy="16" r="1.8" fill="currentColor"/><circle cx="23" cy="16" r="1.8" fill="currentColor"/>'),
   grid: svg('<rect x="5" y="5" width="9" height="9" rx="2.5"/><rect x="18" y="5" width="9" height="9" rx="2.5"/><rect x="5" y="18" width="9" height="9" rx="2.5"/><rect x="18" y="18" width="9" height="9" rx="2.5"/>'),
   plus: svg('<path d="M16 7v18M7 16h18"/>'),
@@ -185,7 +189,7 @@ export class Actions {
   private freeSpot(halfWidth: number): [number, number] {
     const { min, max } = this.store.solved.bounds;
     if (!this.store.design.modules.length) return [0, 0];
-    return [Math.round((max[0] + 80 + halfWidth) / 10) * 10, Math.round((min[2] + max[2]) / 20) * 10];
+    return clampToBuild([Math.round((max[0] + 80 + halfWidth) / 10) * 10, Math.round((min[2] + max[2]) / 20) * 10]);
   }
 
   private add(node: ModuleNode) {
@@ -261,7 +265,7 @@ export class Actions {
     // Copy of a stacked module goes to the ground next to the design.
     const root = copies[0];
     const { max } = this.store.solved.bounds;
-    root.position = [Math.round((max[0] + 250) / 10) * 10, root.position[1]];
+    root.position = clampToBuild([Math.round((max[0] + 250) / 10) * 10, root.position[1]]);
     if (sel.parent) {
       // A stacked module has no footprint of its own: take it from the module it stood on.
       const anc = this.store.solved.modules.find((m) => m.node.id === sel.parent);
@@ -320,7 +324,15 @@ export class Actions {
   async exportPdf() {
     try {
       if (!this.store.solved.panes.length) return toast('Nothing to export yet.', 'error');
-      const bytes = await exportPdf(this.store.solved, this.pdf);
+      // A pretty render of the model for the cover page.
+      let cover: Uint8Array | undefined;
+      try {
+        const url = await this.viewport.thumbnail(null, 1600, 1000);
+        cover = Uint8Array.from(atob(url.split(',')[1]), (c) => c.charCodeAt(0));
+      } catch {
+        /* cover is optional */
+      }
+      const bytes = await exportPdf(this.store.solved, { ...this.pdf, cover });
       const where = await savePdfFile(bytes, this.store.design.name);
       if (where) toast(`Exported cut sheets → ${where}`);
     } catch (e) {
@@ -328,11 +340,18 @@ export class Actions {
     }
   }
 
-  undo() { this.store.undo(); }
-  redo() { this.store.redo(); }
+  undo() {
+    sfx.whoosh();
+    this.store.undo();
+  }
+  redo() {
+    sfx.whoosh();
+    this.store.redo();
+  }
   frame() { this.viewport.frame(); }
 
   setMode(mode: RenderMode) {
+    if (mode !== this.viewport.mode) sfx.whoosh();
     this.viewport.setMode(mode);
     document.querySelectorAll<HTMLButtonElement>('.mode-toggle button').forEach((b) => b.classList.toggle('on', b.dataset.mode === mode));
   }
@@ -349,7 +368,7 @@ export class Actions {
   private saveAmbience() {
     const a = this.viewport.ambience;
     const { id, rotation, blur, exposure, table, mat, tools, cozy, painted, warmth, toon } = a;
-    localStorage.setItem('glasshouse.ambience', JSON.stringify({ id, rotation, blur, exposure, table, mat, tools, cozy, painted, warmth, toon }));
+    localStorage.setItem('glasshouse.ambience.v2', JSON.stringify({ id, rotation, blur, exposure, table, mat, tools, cozy, painted, warmth, toon }));
   }
   toggleMode() {
     this.setMode(this.viewport.mode === 'realistic' ? 'schematic' : 'realistic');
@@ -397,6 +416,7 @@ function togglePopover(anchor: HTMLElement, build: (pop: HTMLElement) => void, c
     return null;
   }
   openPopover?.close();
+  sfx.bloop();
   const pop = h('div', { class: `popover ${cls}` });
   build(pop);
   document.body.append(pop);
@@ -497,17 +517,25 @@ export function mountUI(root: HTMLElement, store: Store, viewport: Viewport, act
   /** Everything you need only now and then lives in the ⋯ menu. */
   const moreBtn: HTMLButtonElement = h('button', { class: 'pill more-btn', title: 'More', html: ICONS.more, onclick: () =>
     togglePopover(moreBtn, (pop) => {
-      const item = (icon: string, label: string, keys: string, fn: () => void, on = false) =>
-        h('button', { class: `menu-item ${on ? 'on' : ''}`, onclick: () => { openPopover?.close(); fn(); } },
+      const item = (icon: string, label: string, keys: string, fn: () => void) =>
+        h('button', { class: 'menu-item', onclick: () => { openPopover?.close(); fn(); } },
           h('span', { html: icon }), h('b', {}, label), keys ? h('kbd', {}, keys) : null);
+      /** On/off entries show a little switch instead of a highlight (and keep the menu open). */
+      const toggle = (icon: string, label: string, keys: string, on: () => boolean, fn: () => void) => {
+        const sw = h('i', { class: `mini-switch ${on() ? 'on' : ''}` });
+        return h('button', { class: 'menu-item', onclick: () => { fn(); setTimeout(() => sw.classList.toggle('on', on()), 60); } },
+          h('span', { html: icon }), h('b', {}, label), h('span', { class: 'menu-right' }, keys ? h('kbd', {}, keys) : null, sw));
+      };
       pop.append(
         item(ICONS.open, 'Open file…', '⌘O', () => actions.open()),
         item(ICONS.save, 'Save to file…', '⌘S', () => actions.save()),
         item(ICONS.print, 'Print cut sheets…', '⌘E', () => actions.exportPdf()),
         h('div', { class: 'menu-sep' }),
-        item(ICONS.labels, 'Show piece names', 'L', () => actions.toggleLabels(), viewport.showLabels),
+        toggle(ICONS.labels, 'Piece names', 'L', () => viewport.showLabels, () => actions.toggleLabels()),
         item(ICONS.frame, 'Show everything', 'F', () => actions.frame()),
         item(ICONS.sparkle, 'Replay tour', '', () => window.dispatchEvent(new Event('glasshouse:tour'))),
+        toggle(ICONS.sound, 'Sounds', '', () => !sfx.muted, () => sfx.setMuted(!sfx.muted)),
+        toggle(ICONS.music, 'Music', '', () => music.playing || music.starting, () => music.toggle()),
         h('div', { class: 'menu-sep' }),
         h('div', { class: `menu-note ${helperOnline ? 'on' : ''}`, html: `${ICONS.robot}<span>${helperOnline ? 'Claude helper is connected' : 'Claude helper not connected'}</span>` }),
       );

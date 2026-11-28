@@ -642,8 +642,33 @@ export function solveDesign(design: GlassDesign): SolvedDesign {
   joinModules(modules, rootOf);
   const panes = modules.flatMap((m) => m.panes);
 
+  // Under a continuous eave the roof glass runs on over the wall tops: the wall-top seam is *under* the roof glass.
+  // Those edges are kept (you see the lead through the roof) but tagged with the covering roof pane's normal.
+  const hiddenRings: Vec3[][] = modules
+    .filter((m) => m.node.type === 'roof' && Number(m.node.params.overhang) > 0 && m.node.params.eaveStyle === 'continuous' && m.node.params.style !== 'barrel')
+    .map((m) => m.base.pts.map((q) => toWorld(m.base, q, m.base.y)));
+  const onRing = (q: Vec3, ring: Vec3[]) => {
+    if (Math.abs(q[1] - ring[0][1]) > 0.05) return false;
+    for (let i = 0; i < ring.length; i++) {
+      const a = ring[i];
+      const b = ring[(i + 1) % ring.length];
+      const ab = sub(b, a);
+      const t = Math.max(0, Math.min(1, dot(sub(q, a), ab) / Math.max(dot(ab, ab), 1e-9)));
+      if (dist(q, add(a, scale(ab, t))) < 0.05) return true;
+    }
+    return false;
+  };
+  const hiddenSeam = (a: Vec3, b: Vec3) => hiddenRings.some((ring) => onRing(a, ring) && onRing(b, ring) && onRing(lerp3(a, b, 0.5), ring));
+  const roofPanes = panes.filter((p) => p.kind === 'roof');
+  const coveringNormal = (a: Vec3, b: Vec3): Vec3 | null => {
+    const m = lerp3(a, b, 0.5);
+    for (const p of roofPanes) if (Math.abs(dot(p.normal, sub(m, p.pts[0]))) < 0.1 && Math.abs(dot(p.normal, sub(a, p.pts[0]))) < 0.1) return p.normal;
+    return null;
+  };
+
   const seen = new Set<string>();
   const edges: [Vec3, Vec3][] = [];
+  const edgeSink: (Vec3 | null)[] = [];
   const min: Vec3 = [Infinity, Infinity, Infinity];
   const max: Vec3 = [-Infinity, -Infinity, -Infinity];
   for (const pane of panes) {
@@ -661,10 +686,11 @@ export function solveDesign(design: GlassDesign): SolvedDesign {
       if (seen.has(key)) continue;
       seen.add(key);
       edges.push([a, b]);
+      edgeSink.push(hiddenSeam(a, b) ? coveringNormal(a, b) : null);
     }
   }
   const bounds = panes.length ? { min, max } : { min: [0, 0, 0] as Vec3, max: [0, 0, 0] as Vec3 };
-  return { design, modules, panes, edges, bounds, warnings };
+  return { design, modules, panes, edges, edgeSink, bounds, warnings };
 }
 
 /** Is the 2D ring convex? (All panes the solver emits should be.) */

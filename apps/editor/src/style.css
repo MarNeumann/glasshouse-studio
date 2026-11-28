@@ -529,12 +529,138 @@ kbd { font: 700 11px ui-rounded, system-ui; border-radius: 5px; padding: 1px 5px
   box-shadow: inset 0 -2px 0 var(--yellow-deep);
 }
 .tour-spot {
-  position: fixed; left: 0; top: 0; z-index: 79; pointer-events: none; display: none; border-radius: 16px;
-  box-shadow: 0 0 0 3px var(--yellow), 0 0 0 9px rgba(247, 212, 83, 0.28); animation: spot-pulse 1.4s ease-in-out infinite;
-  transition: transform 0.25s ease, width 0.25s ease, height 0.25s ease;
+  position: fixed; left: 0; top: 0; z-index: 79; pointer-events: none; border-radius: 16px;
+  box-shadow: 0 0 0 3px var(--yellow), 0 0 0 8px rgba(247, 212, 83, 0.22); animation: spot-pulse 2.4s ease-in-out infinite;
+  opacity: 0; transition: opacity 0.35s ease;
 }
-.tour-spot.show { display: block; }
+.tour-spot.show { opacity: 1; }
 .tour-spot.round { border-radius: 50%; }
-@keyframes spot-pulse { 50% { box-shadow: 0 0 0 3px var(--yellow), 0 0 0 15px rgba(247, 212, 83, 0.12); } }
+@keyframes spot-pulse { 50% { box-shadow: 0 0 0 3px var(--yellow), 0 0 0 11px rgba(247, 212, 83, 0.14); } }
 
 body.touring .viewport-hint { display: none; }
+
+/* ================================================================ Pip, the onboarding owl */
+.pip-chat { position: fixed; left: 104px; bottom: 44px; z-index: 80; display: none; }
+.pip-chat.show { display: block; }
+.pip-row { display: flex; align-items: flex-end; gap: 4px; position: relative; z-index: 1; }
+.pip-avatar { width: 104px; flex: none; animation: pip-bob 2.4s ease-in-out infinite; transform-origin: 50% 100%; filter: drop-shadow(0 4px 6px rgba(70, 50, 30, 0.18)); }
+.pip-avatar svg { width: 100%; height: auto; display: block; }
+.pip-pupils { animation: pip-blink 4.2s infinite; transform-origin: 61px 47px; }
+@keyframes pip-bob { 0%, 100% { transform: translateY(0) rotate(-1.5deg); } 50% { transform: translateY(-5px) rotate(1.5deg); } }
+@keyframes pip-blink { 0%, 93%, 100% { transform: scaleY(1); } 96% { transform: scaleY(0.1); } }
+.pip-bubble {
+  position: relative; width: 380px; margin-bottom: 46px; background: #fffbef; border-radius: 30px; padding: 22px 24px 12px;
+  box-shadow: 0 2px 0 #eadfc1, 0 10px 30px rgba(90, 70, 40, 0.18); animation: pip-pop 0.25s cubic-bezier(0.3, 1.5, 0.6, 1);
+}
+.pip-bubble::before {
+  content: ''; position: absolute; left: -12px; bottom: 26px; width: 26px; height: 22px; background: #fffbef;
+  clip-path: polygon(100% 0, 0 70%, 100% 100%);
+}
+.pip-bubble.clickable { cursor: pointer; }
+@keyframes pip-pop { from { transform: scale(0.92) translateY(6px); opacity: 0; } }
+.pip-name {
+  position: absolute; left: 22px; top: -14px; background: var(--yellow); color: #5a4110; font-weight: 800; font-size: 14px;
+  padding: 3px 16px; border-radius: 999px; transform: rotate(-3deg); box-shadow: 0 2px 0 var(--yellow-deep);
+}
+.pip-text { margin: 0; font-size: 16px; line-height: 1.55; font-weight: 600; color: #5b4630; min-height: 50px; }
+.pip-text b { color: #c0623a; font-weight: 800; }
+.pip-foot { display: flex; align-items: center; justify-content: space-between; min-height: 26px; margin-top: 8px; }
+.pip-help { border: none; background: none; color: var(--muted); font-weight: 700; font-size: 12.5px; cursor: pointer; padding: 2px 0; text-decoration: underline dotted; }
+.pip-help:hover { color: var(--ink); }
+.pip-more { color: #f0a34a; font-size: 18px; animation: pip-more 0.9s ease-in-out infinite; }
+@keyframes pip-more { 50% { transform: translateY(4px); } }
+.pip-skip {
+  position: absolute; right: 16px; top: 8px; border: none; background: none; color: #c9bc9f; font-size: 11px; font-weight: 700; cursor: pointer;
+}
+.pip-skip:hover { color: var(--muted); }
+
+/* the big question before building */
+.pip-chat.center { inset: 0; left: 0; bottom: 0; display: grid; place-items: center; }
+.pip-dim { position: absolute; inset: 0; background: rgba(242, 238, 227, 0.55); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); }
+.pip-chat.center .pip-avatar { width: 150px; }
+.pip-chat.center .pip-bubble { width: 440px; }
+.pip-chat.center .pip-text { font-size: 18px; }
+.pip-choices {
+  align-self: center; margin: 0 0 46px 14px; background: #fffbef; border-radius: 24px; padding: 8px;
+  box-shadow: 0 2px 0 #eadfc1, 0 10px 30px rgba(90, 70, 40, 0.18); animation: pip-pop 0.3s 0.4s both cubic-bezier(0.3, 1.5, 0.6, 1);
+}
+.pip-choice {
+  display: flex; align-items: center; gap: 8px; border: none; background: transparent; border-radius: 999px; padding: 12px 20px 12px 14px;
+  font-size: 17px; font-weight: 800; color: #5b4630; cursor: pointer; white-space: nowrap;
+}
+.pip-choice::before { content: '▶'; color: transparent; font-size: 12px; transition: color 0.1s; }
+.pip-choice:hover, .pip-choice:focus-visible { background: var(--yellow); outline: none; }
+.pip-choice:hover::before, .pip-choice:focus-visible::before { color: #c0623a; }
+.pip-later {
+  position: absolute; left: 50%; top: calc(50% + 150px); transform: translateX(-50%); z-index: 1; border: none; background: none;
+  color: #c9bc9f; font-size: 11.5px; font-weight: 700; cursor: pointer;
+}
+.pip-later:hover { color: var(--muted); }
+body.touring .tour-card { display: none; }
+
+/* the "ready to build?" bubble: same place, but it should be impossible to miss */
+.pip-chat.ready .pip-avatar { width: 128px; animation: pip-hop 1.4s ease-in-out infinite; }
+@keyframes pip-hop { 0%, 100% { transform: translateY(0) rotate(-2deg); } 35% { transform: translateY(-12px) rotate(3deg); } 55% { transform: translateY(0) rotate(-1deg); } }
+.pip-chat.ready .pip-bubble { width: 430px; animation: pip-pop 0.3s cubic-bezier(0.3, 1.5, 0.6, 1), pip-glow 2s ease-in-out 0.4s infinite; }
+@keyframes pip-glow {
+  0%, 100% { box-shadow: 0 2px 0 #eadfc1, 0 10px 30px rgba(90, 70, 40, 0.18), 0 0 0 0 rgba(247, 212, 83, 0.0); }
+  50% { box-shadow: 0 2px 0 #eadfc1, 0 10px 30px rgba(90, 70, 40, 0.18), 0 0 0 10px rgba(247, 212, 83, 0.35); }
+}
+.pip-chat.ready .pip-text { font-size: 17.5px; }
+.pip-options { margin-top: 12px; display: flex; }
+.pip-options .pip-choice {
+  background: var(--yellow); box-shadow: inset 0 -3px 0 var(--yellow-deep); padding: 12px 22px 12px 16px; font-size: 17px;
+  animation: pip-nudge 1.6s ease-in-out infinite;
+}
+.pip-options .pip-choice::before { color: #c0623a; }
+.pip-options .pip-choice:hover { filter: brightness(1.04); transform: translateY(-1px); }
+@keyframes pip-nudge { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(4px); } }
+
+.pip-avatar canvas.pip3d { width: 100%; height: auto; display: block; }
+.pip-avatar { width: 128px; }
+.pip-chat.ready .pip-avatar { width: 150px; }
+
+
+/* speech bubble placement: a bit further in from the left, closer to the bottom edge */
+/* Speech bubble: anchored inside the viewport, bottom-left, always fully inside it. */
+.pip-chat { position: absolute; left: 16px; bottom: 16px; right: auto; top: auto; z-index: 8; max-width: calc(100% - 32px); }
+.pip-row { display: block; }
+.pip-bubble, .pip-chat.ready .pip-bubble { margin-bottom: 0; max-width: 100%; box-sizing: border-box; }
+.pip-bubble::before { display: none; }
+.pip-avatar { display: none; }
+/* During the tour the reference card stops above the speech bubble. */
+body.touring .ref-panel { max-height: calc(100% - 56px - 250px); }
+
+/* ---- speech bubble (final): a soft, rounded bubble with a little tail pointing to the bottom-left corner */
+.pip-chat { bottom: 30px; left: 22px; }
+.pip-bubble {
+  border-radius: 46px / 40px; padding: 22px 28px 14px;
+  background: #fffbef;
+  box-shadow: 0 2px 0 #eadfc1, 0 12px 28px rgba(90, 70, 40, 0.2);
+}
+.pip-bubble::before { display: none; }
+.pip-bubble::after {
+  content: ''; position: absolute; left: 34px; bottom: -15px; width: 30px; height: 22px; background: #fffbef;
+  clip-path: path('M0 0 L30 0 C22 6 10 12 2 22 C5 12 4 5 0 0 Z');
+  filter: drop-shadow(0 2px 0 #eadfc1);
+}
+.pip-chat.ready .pip-bubble::after { background: #fffbef; }
+
+/* SoundCloud player: hidden; shown small (bottom right) only if the webview refuses to start it from the ⋯ menu */
+.music-player {
+  position: fixed; right: 370px; bottom: 50px; z-index: 60; width: 320px; padding: 8px; border-radius: 18px;
+  background: var(--card); border: 1px solid var(--border); box-shadow: var(--shadow-lift);
+  opacity: 0; pointer-events: none; transform: translateY(10px); transition: opacity 0.2s, transform 0.2s;
+}
+.music-player.show { opacity: 1; pointer-events: auto; transform: none; }
+.music-player iframe { width: 100%; height: 116px; border: 0; border-radius: 12px; display: block; }
+.music-close { position: absolute; right: -8px; top: -8px; width: 24px; height: 24px; border-radius: 50%; border: 1px solid var(--border); background: var(--card); cursor: pointer; font-weight: 800; color: var(--ink); }
+
+/* ⋯ menu: toggles get a small switch; no highlight blocks that run into each other */
+.menu { display: grid; gap: 2px; }
+.menu-item.on { background: transparent; }
+.menu-right { display: inline-flex; align-items: center; gap: 8px; }
+.mini-switch { width: 30px; height: 18px; border-radius: 999px; background: #e2dac5; position: relative; transition: background 0.15s; flex: none; }
+.mini-switch::after { content: ''; position: absolute; left: 2px; top: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,0.2); transition: left 0.15s; }
+.mini-switch.on { background: var(--teal); }
+.mini-switch.on::after { left: 14px; }

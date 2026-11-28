@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
 import { PeriodicNoise, mulberry } from '@glasshouse/core';
+import { addImperfections } from './imperfections.ts';
 
 export type TableStyle = 'studio' | 'workbench' | 'oak' | 'walnut' | 'marble' | 'slate' | 'whitewash';
 
@@ -31,7 +32,7 @@ export interface Ambience {
 
 export const AMBIENCES: Ambience[] = [
   // Workshop is the default room (values tuned by hand in the app); the others were matched to it.
-  { id: 'workshop', name: 'Workshop', hdr: 'artist_workshop', table: 'workbench', mat: true, tools: true, cozy: true, painted: true, warmth: 0.6, toon: true, rotation: 178, blur: 0.065, exposure: 1.01, sun: 1.0 },
+  { id: 'workshop', name: 'Workshop', hdr: 'artist_workshop', table: 'oak', mat: true, tools: false, cozy: false, painted: true, warmth: 0.6, toon: true, rotation: 178, blur: 0.065, exposure: 1.01, sun: 1.0 },
   { id: 'fireplace', name: 'Fireside', hdr: 'fireplace', table: 'walnut', mat: false, tools: false, cozy: true, painted: true, warmth: 0.25, toon: true, rotation: 270, blur: 0.065, exposure: 1.6, sun: 0.5 },
   { id: 'attic', name: 'Attic', hdr: 'pine_attic', table: 'oak', mat: true, tools: true, cozy: true, painted: true, warmth: 0.6, toon: true, rotation: 270, blur: 0.065, exposure: 0.95, sun: 0.9 },
   { id: 'cafe', name: 'Café', hdr: 'comfy_cafe', table: 'marble', mat: false, tools: false, cozy: true, painted: true, warmth: 0.6, toon: true, rotation: 90, blur: 0.065, exposure: 0.95, sun: 0.8 },
@@ -91,6 +92,62 @@ interface TableLook {
   roughness: number;
   side: string;
   pixel: (u: number, v: number) => RGB;
+  /** Photo-scanned wood (Poly Haven, CC0) with real normal + roughness maps instead of the procedural texture. */
+  pbr?: string;
+}
+
+export interface PbrMaps {
+  map: THREE.Texture;
+  normalMap: THREE.Texture;
+  roughnessMap: THREE.Texture;
+}
+
+const pbrCache = new Map<string, PbrMaps>();
+
+/** Colour / normal / roughness maps from public/tex (returned at once, filled in when loaded). Clone before setting repeat. */
+export function pbrMaps(id: string): PbrMaps {
+  const hit = pbrCache.get(id);
+  if (hit) return hit;
+  const loader = new THREE.TextureLoader();
+  const load = (m: string, srgb: boolean) => {
+    const t = loader.load(new URL(`tex/${id}_${m}.jpg`, document.baseURI).href);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.anisotropy = 8;
+    if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  };
+  const maps = { map: load('diff', true), normalMap: load('nor_gl', false), roughnessMap: load('rough', false) };
+  pbrCache.set(id, maps);
+  return maps;
+}
+
+/** Give a material wood maps repeating every `tileMM` (for geometry whose UVs are in mm, pass uvScale = 1). */
+/** Per-wood finish: walnut is oiled, not lacquered — rougher and less reflective. */
+const FINISH: Record<string, { roughness: number; env: number }> = {
+  dark_wood: { roughness: 1.7, env: 0.65 },
+  plywood: { roughness: 1.1, env: 0.8 },
+  wood_table: { roughness: 1.15, env: 0.85 },
+  wood_planks_grey: { roughness: 1.1, env: 0.8 },
+};
+
+export function applyPbr(mat: THREE.MeshStandardMaterial, id: string, repeatX: number, repeatY: number, impScale = 3) {
+  const src = pbrMaps(id);
+  for (const key of ['map', 'normalMap', 'roughnessMap'] as const) {
+    const t = src[key].clone();
+    t.repeat.set(repeatX, repeatY);
+    t.needsUpdate = true;
+    mat[key]?.dispose();
+    mat[key] = t;
+  }
+  mat.bumpMap = null;
+  mat.color.set(0xffffff);
+  const f = FINISH[id] ?? { roughness: 1, env: 1 };
+  mat.roughness = f.roughness;
+  mat.envMapIntensity = f.env;
+  mat.normalScale.set(1.4, 1.4);
+  // A light layer of use: smudges, fingerprints, fine scratches, dust.
+  addImperfections(mat, { scale: impScale, rough: 0.3, dirt: 0.1 });
+  mat.needsUpdate = true;
 }
 
 function woodLook(opts: { dark: string; light: string; planks: number; knots?: boolean; seed: number; wash?: string; specks?: boolean }): (u: number, v: number) => RGB {
@@ -175,13 +232,13 @@ function slateLook(seed: number): (u: number, v: number) => RGB {
 export function tableLook(style: TableStyle): TableLook {
   switch (style) {
     case 'workbench':
-      return { tileMM: 900, roughness: 0.75, side: '#8a6a45', pixel: woodLook({ dark: '#9c7547', light: '#d9b98a', planks: 6, knots: true, seed: 11, specks: true }) };
+      return { tileMM: 500, roughness: 0.75, side: '#8a6a45', pbr: 'plywood', pixel: woodLook({ dark: '#9c7547', light: '#d9b98a', planks: 6, knots: true, seed: 11, specks: true }) };
     case 'oak':
-      return { tileMM: 900, roughness: 0.55, side: '#6e4c2c', pixel: woodLook({ dark: '#7a5431', light: '#c49a68', planks: 5, seed: 23 }) };
+      return { tileMM: 1000, roughness: 0.55, side: '#6e4c2c', pbr: 'wood_table', pixel: woodLook({ dark: '#7a5431', light: '#c49a68', planks: 5, seed: 23 }) };
     case 'walnut':
-      return { tileMM: 900, roughness: 0.45, side: '#3b2618', pixel: woodLook({ dark: '#3a2416', light: '#7d5536', planks: 5, seed: 37 }) };
+      return { tileMM: 1400, roughness: 0.45, side: '#3b2618', pbr: 'dark_wood', pixel: woodLook({ dark: '#3a2416', light: '#7d5536', planks: 5, seed: 37 }) };
     case 'whitewash':
-      return { tileMM: 900, roughness: 0.65, side: '#d8d2c8', pixel: woodLook({ dark: '#8e7a62', light: '#c9b79c', planks: 6, knots: true, seed: 41, wash: '#efebe4' }) };
+      return { tileMM: 1500, roughness: 0.65, side: '#d8d2c8', pbr: 'wood_planks_grey', pixel: woodLook({ dark: '#8e7a62', light: '#c9b79c', planks: 6, knots: true, seed: 41, wash: '#efebe4' }) };
     case 'marble':
       return { tileMM: 800, roughness: 0.22, side: '#dcd8d1', pixel: marbleLook(53) };
     case 'slate':

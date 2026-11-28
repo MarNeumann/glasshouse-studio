@@ -326,3 +326,24 @@ describe('continuous eaves', () => {
     });
   }
 });
+
+describe('continuous eave seams', () => {
+  it('wall-top came under a continuous eave is kept and tagged to sink under the roof glass', () => {
+    const body = createModule('body', { shape: 'polygon', sides: 6, diameter: 300, height: 235, rows: 1 });
+    const roof = createModule('roof', { style: 'pyramid', height: 170, overhang: 34, eaveStyle: 'continuous' }, { parent: body.id });
+    const s = solveDesign(createDesign('h', [body, roof]));
+    const idx = s.edges.map((e, i) => i).filter((i) => Math.abs(s.edges[i][0][1] - 235) < 0.05 && Math.abs(s.edges[i][1][1] - 235) < 0.05);
+    expect(idx).toHaveLength(6);
+    for (const i of idx) {
+      const n = s.edgeSink[i]!;
+      expect(n).not.toBeNull();
+      expect(n[1]).toBeGreaterThan(0.2); // a sloped roof normal, pointing up and out
+    }
+    expect(s.edgeSink.filter(Boolean)).toHaveLength(6);
+    // …but with a flared skirt there is a real seam there.
+    roof.params.eaveStyle = 'flared';
+    const f = solveDesign(createDesign('h', [body, roof]));
+    expect(f.edges.filter(([a, b]) => Math.abs(a[1] - 235) < 0.05 && Math.abs(b[1] - 235) < 0.05).length).toBeGreaterThan(0);
+    expect(f.edgeSink.every((x) => x === null)).toBe(true);
+  });
+});

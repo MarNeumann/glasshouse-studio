@@ -46,15 +46,17 @@ export const EXAMPLES: Example[] = [
   {
     id: 'octagon-arches',
     name: 'Octagon with arches',
-    description: 'Emerald streaky bands, clear arched windows, a seedy glass roof with flared eaves.',
+    description: 'Emerald streaky bands, clear arched windows, a seedy glass roof with flared eaves and a little lantern on top.',
     reference: 'reference/octagon-arches.jpg',
-    notes: 'About 38 cm across. Emerald streaky bands at the bottom and under the roof, clear arched windows, seedy glass roof, small knob on top.',
+    notes: 'About 38 cm across. Emerald streaky bands at the bottom and under the roof, clear arched windows, seedy glass roof with wide flared eaves, a small lantern with a pointed cap, on a wooden base.',
     make: () =>
       finish(
         painted(
           stack('Octagon with arches', [
-            ['body', { shape: 'polygon', sides: 8, diameter: 380, height: 250, rows: 1, baseBand: 55, topBand: 45, archRow: 2, archStyle: 'round', archRise: 30 }, 'Octagon body'],
-            ['roof', { style: 'pyramid', height: 90, topRatio: 0.33, overhang: 79, eaveDrop: 30 }, 'Pyramid lid'],
+            ['body', { shape: 'polygon', sides: 8, diameter: 380, height: 250, rows: 1, baseBand: 55, topBand: 45, archRow: 2, archStyle: 'round', archRise: 30, woodBase: true }, 'Octagon body'],
+            ['roof', { style: 'pyramid', height: 65, topRatio: 0.4, overhang: 79, eaveStyle: 'flared', eaveDrop: 30 }, 'Pyramid lid'],
+            ['body', { height: 40, rows: 1, taper: 0.3, door: 1 }, 'Lantern'],
+            ['roof', { style: 'pyramid', height: 40 }, 'Lantern cap'],
           ]),
           [
             [0, { row: 1 }, 'emerald-streaky'],
@@ -180,14 +182,14 @@ export const EXAMPLES: Example[] = [
   {
     id: 'hip-cottage',
     name: 'Hip-roof cottage',
-    description: 'Low house with a tall hip roof and wavy flared eaves.',
+    description: 'Low house with narrow bands, arched windows and a tall hip roof with wavy flared eaves.',
     reference: 'reference/hip-cottage.jpg',
-    notes: 'About 38 × 24 cm. Dark lead came, clear glass, low walls, tall hip roof with a flared eave whose edge waves between the corners, two finials.',
+    notes: 'About 38 × 24 cm. Dark lead came, clear glass, low walls with thin bands and arched windows, tall hip roof with a flared eave whose edge waves between the corners, two finials, wooden base.',
     make: () =>
       finish(
         stack('Hip-roof cottage', [
-          ['body', { shape: 'rect', width: 380, depth: 240, height: 140, rows: 1, cols: 3, woodBase: true }, 'Cottage body'],
-          ['roof', { style: 'hip', height: 190, ridge: 0.55, overhang: 34, eaveDrop: 22, eaveArch: 'swag', eaveArchRise: 16 }, 'Hip roof'],
+          ['body', { shape: 'rect', width: 380, depth: 240, height: 140, rows: 1, cols: 3, baseBand: 20, topBand: 20, archRow: 2, archStyle: 'round', archRise: 17, woodBase: true }, 'Cottage body'],
+          ['roof', { style: 'hip', height: 190, ridge: 0.55, overhang: 34, eaveStyle: 'flared', eaveArch: 'swag', eaveArchRise: 16, eaveDrop: 22 }, 'Hip roof'],
         ]),
         { came: 'lead' },
       ),

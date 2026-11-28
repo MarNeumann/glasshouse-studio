@@ -5,12 +5,14 @@
 import * as THREE from 'three';
 import { type SolvedDesign, flattenDesign, mulberry } from '@glasshouse/core';
 import { UV_MM, realisticGlass } from './materials.ts';
+import { addGlossMarks } from './imperfections.ts';
 import { GLASS_LIBRARY } from '@glasshouse/core';
 
 const std = (color: string, roughness = 0.5, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
 const STEEL = std('#c3c6c9', 0.28, 1);
 const DARK_STEEL = std('#4a4d51', 0.4, 0.9);
 const COPPER = std('#c7784a', 0.32, 1);
+for (const m of [STEEL, DARK_STEEL, COPPER]) addGlossMarks(m, 1);
 
 function mesh(geo: THREE.BufferGeometry, mat: THREE.Material, at: [number, number, number] = [0, 0, 0]): THREE.Mesh {
   const m = new THREE.Mesh(geo, mat);
@@ -345,5 +347,3 @@ export function buildProps(solved: SolvedDesign, half: number, opts: PropOptions
   return g;
 }
 
-/** How far props reach beyond the design footprint (for sizing the table). */
-export const PROPS_REACH = 420;

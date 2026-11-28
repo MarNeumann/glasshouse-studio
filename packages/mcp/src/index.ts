@@ -361,6 +361,31 @@ server.registerTool(
 );
 
 server.registerTool(
+  'ui_screenshot',
+  {
+    description: 'A picture of the whole editor window as the user sees it (panels, menus, the tour). Desktop app only; works even when the window is hidden behind others.',
+    annotations: { readOnlyHint: true },
+  },
+  async () => {
+    const url = await bridge.ui();
+    if (!url) return fail('Editor not connected, not the desktop app, or the snapshot failed.');
+    return { content: [{ type: 'image' as const, data: url.replace(/^data:image\/png;base64,/, ''), mimeType: 'image/png' }] };
+  },
+);
+
+server.registerTool(
+  'ui_click',
+  { description: 'Click an element of the editor UI by CSS selector (e.g. ".more-btn" opens the ⋯ menu). Pair with ui_screenshot.', inputSchema: { selector: z.string() } },
+  async ({ selector }) => (bridge.click(selector) ? text(`Clicked ${selector}.`) : fail('Editor not connected.')),
+);
+
+server.registerTool(
+  'show_tour',
+  { description: 'Start the guided onboarding tour in the open editor (on the current project), optionally at a given step.', inputSchema: { step: z.number().int().min(-1).optional().describe('-1 closes the tour.') } },
+  async ({ step }) => (bridge.tour(step ?? 0) ? text(step === -1 ? 'Tour closed.' : 'Tour started.') : fail('Editor not connected.')),
+);
+
+server.registerTool(
   'list_pieces',
   {
     description: 'The flat glass pieces that will be printed: ids, quantity, kind and size (mm), after grouping identical shapes.',
@@ -380,7 +405,12 @@ server.registerTool(
   },
   async ({ path, pageSize, group }) => {
     const out = resolve(path.endsWith('.pdf') ? path : `${path}.pdf`);
-    await writeFile(out, await exportPdf(solveDesign(design), { pageSize, group }));
+    const solved = solveDesign(design);
+    let cover: Uint8Array | undefined;
+    const shot = await bridge.screenshot('iso', 'realistic').catch(() => null);
+    if (shot) cover = Buffer.from(shot.split(',')[1], 'base64');
+    else cover = await renderPng(solved, 'iso').catch(() => undefined);
+    await writeFile(out, await exportPdf(solved, { pageSize, group, cover }));
     return text(`Wrote ${out}`);
   },
 );

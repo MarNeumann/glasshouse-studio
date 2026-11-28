@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { CAME_COLORS, type CameColor, type GlassMaterial, type GlassTexture, glassTexture } from '@glasshouse/core';
+import { addGlossMarks } from './imperfections.ts';
 
 /** Pane UVs are in units of this many mm; textures set `repeat` to match their own tile size. */
 export const UV_MM = 100;
@@ -192,6 +193,9 @@ export function realisticGlass(g: GlassMaterial): GlassSet {
     depthWrite: false,
     side: THREE.DoubleSide,
   });
+  // Fingerprints and smudges on the glass: they show up in the reflections (UVs are 10 cm units → ~30 cm tiles).
+  addGlossMarks(shine, UV_MM / 300);
+  shine.roughness = g.surface === 'frosted' ? 0.5 : 0.16;
   if (mp.bump) {
     shine.bumpMap = mp.bump;
     shine.bumpScale = BUMP[g.surface];
@@ -212,6 +216,7 @@ export function cameMaterial(id: CameColor): THREE.MeshStandardMaterial {
   if (hit) return hit;
   const c = CAME_COLORS.find((x) => x.id === id) ?? CAME_COLORS[0];
   const m = new THREE.MeshStandardMaterial({ color: c.color, metalness: c.metalness, roughness: c.roughness, envMapIntensity: 1.3 });
+  addGlossMarks(m, 2);
   cameCache.set(id, m);
   return m;
 }

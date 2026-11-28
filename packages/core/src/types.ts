@@ -111,6 +111,11 @@ export interface SolvedDesign {
   panes: Pane[];
   /** Unique edges (for rendering came / foil lines). */
   edges: [Vec3, Vec3][];
+  /**
+   * Per edge: the outward normal of a roof pane that runs on over it (continuous eaves over wall tops), else null.
+   * Renderers sink the came under that glass instead of letting it poke through.
+   */
+  edgeSink: (Vec3 | null)[];
   bounds: { min: Vec3; max: Vec3 };
   warnings: string[];
 }

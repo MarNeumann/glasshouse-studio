@@ -26,6 +26,8 @@ export type PageSize = 'A4' | 'A3' | 'Letter';
 export const PAGE_SIZES: Record<PageSize, [number, number]> = { A4: [210, 297], A3: [297, 420], Letter: [215.9, 279.4] };
 
 export interface PdfOptions {
+  /** A picture of the model for the cover (PNG or JPEG bytes). */
+  cover?: Uint8Array;
   pageSize?: PageSize;
   /** One drawing per unique shape with a quantity (true, default) or every pane separately. */
   group?: boolean;
@@ -55,14 +57,18 @@ export async function exportPdf(solved: SolvedDesign, opts: PdfOptions = {}): Pr
   doc.setCreator('Glasshouse Studio');
   const font = await doc.embedFont(StandardFonts.Helvetica);
   const bold = await doc.embedFont(StandardFonts.HelveticaBold);
+  const serif = await doc.embedFont(StandardFonts.TimesRomanBoldItalic);
   const pieces = flattenDesign(solved, { group: opts.group ?? true });
 
   const areaW = pw - 2 * MARGIN;
   const areaH = ph - 2 * MARGIN - HEADER - FOOTER;
   const areaTop = ph - MARGIN - HEADER; // mm from bottom
 
-  // ---- parts list
-  drawPartsList(doc, solved, pieces, size, font, bold);
+  // ---- cover + parts list
+  await drawCover(doc, solved, pieces, size, { font, bold, serif }, opts.cover);
+  const partsStart = doc.getPageCount();
+  drawPartsList(doc, solved, pieces, size, { font, bold, serif });
+  void partsStart;
 
   // ---- shelf packing
   const fits = (p: FlatPiece) => p.width <= areaW && p.height + LABEL <= areaH;
@@ -100,6 +106,7 @@ export async function exportPdf(solved: SolvedDesign, opts: PdfOptions = {}): Pr
       const oy = areaTop - pl.top - pl.piece.height; // bottom of the piece's box
       drawPiece(pg, pl.piece, ox, oy);
       drawLabel(pg, pl.piece, pl.index, ox, oy, font, bold);
+      swatchDot(pg, pl.piece.glass, ox + pl.piece.width - 2.5, oy + pl.piece.height + 2.5, 1.6);
     }
   }
 
@@ -129,20 +136,23 @@ export async function exportPdf(solved: SolvedDesign, opts: PdfOptions = {}): Pr
         pg.pushOperators(popGraphicsState());
         pg.drawRectangle({ x: MARGIN * MM, y: (areaTop - areaH) * MM, width: areaW * MM, height: areaH * MM, borderColor: rgb(0.75, 0.75, 0.75), borderWidth: 0.4, borderDashArray: [3, 3] });
         pg.drawText(`#${i + 1}  ${p.ids.join(', ')}${p.ids.length > 1 ? `  (cut ×${p.ids.length})` : ''} — sheet ${r * cols + c + 1} of ${rows * cols} (row ${r + 1}, column ${c + 1}). Overlap ${OVERLAP} mm: tape sheets so the + marks line up.`, {
-          x: MARGIN * MM, y: (areaTop + 3) * MM, size: 7, font, color: rgb(0.2, 0.2, 0.2), maxWidth: areaW * MM,
+          x: MARGIN * MM, y: (areaTop + 1) * MM, size: 6.5, font, color: MUTED, maxWidth: areaW * MM,
         });
       }
     }
   }
 
-  // ---- header / footer on every page
+  // ---- header / footer on every page but the cover
   const all = doc.getPages();
   all.forEach((pg, n) => {
-    pg.drawText(solved.design.name, { x: MARGIN * MM, y: (ph - MARGIN - 4) * MM, size: 9, font: bold });
-    pg.drawText(`Page ${n + 1} / ${all.length}`, { x: (pw - MARGIN - 22) * MM, y: (ph - MARGIN - 4) * MM, size: 8, font });
+    if (n === 0) return;
+    pg.drawText(solved.design.name, { x: MARGIN * MM, y: (ph - MARGIN - 4.5) * MM, size: 12, font: serif, color: INK });
+    const pn = `page ${n + 1} of ${all.length}`;
+    pg.drawText(pn, { x: (pw - MARGIN) * MM - font.widthOfTextAtSize(pn, 8), y: (ph - MARGIN - 4) * MM, size: 8, font, color: MUTED });
+    pg.drawLine({ start: { x: MARGIN * MM, y: (ph - MARGIN - 6) * MM }, end: { x: (pw - MARGIN) * MM, y: (ph - MARGIN - 6) * MM }, thickness: 0.8, color: TEAL });
     scaleBar(pg, MARGIN, MARGIN + 3, font);
-    pg.drawText('Print at 100 % / "actual size". Solid line = cut line (joint allowance removed). Dashed = design outline.', {
-      x: (MARGIN + 60) * MM, y: (MARGIN + 4) * MM, size: 6.5, font, color: rgb(0.35, 0.35, 0.35), maxWidth: (pw - 2 * MARGIN - 60) * MM,
+    pg.drawText('Print at 100 % ("actual size"). Cut on the solid line — the dashed line is the design outline. The coloured dot shows the glass.', {
+      x: (MARGIN + 60) * MM, y: (MARGIN + 4) * MM, size: 6.5, font, color: MUTED, maxWidth: (pw - 2 * MARGIN - 60) * MM,
     });
   });
 
@@ -202,49 +212,162 @@ function scaleBar(pg: PDFPage, x: number, y: number, font: PDFFont): void {
   pg.drawText('50 mm', { x: (x + 52) * MM, y: (y - 0.6) * MM, size: 6, font });
 }
 
-function drawPartsList(doc: PDFDocument, solved: SolvedDesign, pieces: FlatPiece[], size: [number, number], font: PDFFont, bold: PDFFont): void {
+// ---------------------------------------------------------------- theme
+
+const INK = rgb(0.33, 0.25, 0.17);
+const MUTED = rgb(0.6, 0.53, 0.44);
+const CREAM = rgb(0.985, 0.965, 0.925);
+const CARD = rgb(1, 0.993, 0.972);
+const LINE = rgb(0.9, 0.86, 0.78);
+const TEAL = rgb(0.18, 0.7, 0.62);
+const TINTS = [rgb(0.88, 0.96, 0.93), rgb(0.99, 0.95, 0.81), rgb(1, 0.9, 0.93), rgb(0.87, 0.94, 0.98)];
+
+function hexRgb(hex: string) {
+  const v = parseInt(hex.replace('#', ''), 16);
+  return rgb(((v >> 16) & 255) / 255, ((v >> 8) & 255) / 255, (v & 255) / 255);
+}
+
+/** Rounded rectangle; (x, y) = bottom-left in mm. */
+function roundRect(pg: PDFPage, x: number, y: number, w: number, h: number, r: number, o: { color?: ReturnType<typeof rgb>; border?: ReturnType<typeof rgb>; borderWidth?: number }) {
+  const W = w * MM, H = h * MM, R = Math.min(r * MM, W / 2, H / 2);
+  const path = `M ${R} 0 H ${W - R} Q ${W} 0 ${W} ${R} V ${H - R} Q ${W} ${H} ${W - R} ${H} H ${R} Q 0 ${H} 0 ${H - R} V ${R} Q 0 0 ${R} 0 Z`;
+  pg.drawSvgPath(path, { x: x * MM, y: (y + h) * MM, color: o.color, borderColor: o.border, borderWidth: o.borderWidth ?? (o.border ? 0.8 : 0) });
+}
+
+/** Glass colour dot (two halves for streaky / wispy / baroque glass). */
+function swatchDot(pg: PDFPage, glassId: string, cx: number, cy: number, r: number) {
+  const g = glassById(glassId);
+  pg.drawCircle({ x: cx * MM, y: cy * MM, size: r * MM, color: hexRgb(g.color), borderColor: rgb(0.45, 0.38, 0.3), borderWidth: 0.4 });
+  if (g.color2) {
+    const R = r * MM;
+    pg.drawSvgPath(`M 0 ${-R} A ${R} ${R} 0 0 1 0 ${R} Z`, { x: cx * MM, y: cy * MM, color: hexRgb(g.color2) });
+  }
+}
+
+async function drawCover(doc: PDFDocument, solved: SolvedDesign, pieces: FlatPiece[], size: [number, number], f: { font: PDFFont; bold: PDFFont; serif: PDFFont }, cover?: Uint8Array) {
   const [pw, ph] = size;
+  const pg = doc.addPage([pw * MM, ph * MM]);
   const st = designStats(solved);
   const s = solved.design.settings;
-  let pg = doc.addPage([pw * MM, ph * MM]);
-  let y = ph - MARGIN - HEADER - 6;
-  const line = (text: string, sz = 9, f = font, x = MARGIN) => {
-    pg.drawText(text, { x: x * MM, y: y * MM, size: sz, font: f });
-  };
-  line('Parts list', 16, bold);
-  y -= 9;
-  line(`Overall size ${st.size.w.toFixed(0)} × ${st.size.d.toFixed(0)} × ${st.size.h.toFixed(0)} mm (W × D × H)   ·   ${st.panes} panes, ${st.uniquePieces} distinct shapes`);
-  y -= 5;
-  line(`Glass ${st.glassArea.toFixed(3)} m² at ${s.glassThickness} mm   ·   joints ${st.jointLength.toFixed(2)} m   ·   joint allowance ${s.jointWidth} mm (cut lines inset ${(s.jointWidth / 2).toFixed(2)} mm)`);
-  y -= 10;
-  for (const u of glassUsage(pieces)) {
-    line(`${u.name}: ${(u.area * 1e4).toFixed(0)} cm² in ${u.pieces} pieces`, 8.5);
-    y -= 4.5;
+  pg.drawRectangle({ x: 0, y: 0, width: pw * MM, height: ph * MM, color: CREAM });
+  // soft dotted texture
+  for (let y = 6; y < ph; y += 7) for (let x = 6 + ((y / 7) % 2) * 3.5; x < pw; x += 7) pg.drawCircle({ x: x * MM, y: y * MM, size: 0.25 * MM, color: rgb(0.93, 0.9, 0.83) });
+
+  const M = 16;
+  let y = ph - 22;
+  const kicker = 'STAINED-GLASS TERRARIUM  ·  CUT SHEETS';
+  pg.drawText(kicker, { x: M * MM, y: y * MM, size: 8, font: f.bold, color: TEAL });
+  y -= 13;
+  pg.drawText(solved.design.name, { x: M * MM, y: y * MM, size: 30, font: f.serif, color: INK, maxWidth: (pw - 2 * M) * MM });
+
+  // The render, mounted like a photo.
+  y -= 8;
+  const boxW = pw - 2 * M;
+  let boxH = 112;
+  if (cover) {
+    const isPng = cover[0] === 0x89 && cover[1] === 0x50;
+    const img = isPng ? await doc.embedPng(cover) : await doc.embedJpg(cover);
+    boxH = Math.min(122, ((boxW - 8) * img.height) / img.width + 8);
+    roundRect(pg, M + 1.2, y - boxH - 1.6, boxW, boxH, 6, { color: rgb(0.88, 0.84, 0.75) });
+    roundRect(pg, M, y - boxH, boxW, boxH, 6, { color: CARD, border: LINE });
+    const iw = boxW - 8, ih = boxH - 8;
+    const k = Math.min(iw / img.width, ih / img.height);
+    const dw = img.width * k, dh = img.height * k;
+    pg.drawImage(img, { x: (M + 4 + (iw - dw) / 2) * MM, y: (y - boxH + 4 + (ih - dh) / 2) * MM, width: dw * MM, height: dh * MM });
+  } else {
+    boxH = 0;
   }
-  y -= 5;
-  const cols = [MARGIN, MARGIN + 10, MARGIN + 20, MARGIN + 34, MARGIN + 58, MARGIN + 90];
+  y -= boxH + 10;
+
+  // Stat chips.
+  const chips: [string, string][] = [
+    [`${(st.size.w / 10).toFixed(0)}×${(st.size.d / 10).toFixed(0)}×${(st.size.h / 10).toFixed(0)} cm`, 'size (W × D × H)'],
+    [String(st.panes), 'glass pieces'],
+    [String(st.uniquePieces), 'different shapes'],
+    [`${st.jointLength.toFixed(1)} m`, 'of lead / foil'],
+  ];
+  const cw = (boxW - 3 * 4) / 4;
+  chips.forEach(([v, l], i) => {
+    const x = M + i * (cw + 4);
+    roundRect(pg, x, y - 17, cw, 17, 4, { color: TINTS[i] });
+    pg.drawText(v, { x: (x + 4) * MM, y: (y - 8) * MM, size: 12, font: f.bold, color: INK });
+    pg.drawText(l, { x: (x + 4) * MM, y: (y - 13.5) * MM, size: 7, font: f.font, color: MUTED });
+  });
+  y -= 27;
+
+  // Glass shopping list + how-to, side by side.
+  const colW = (boxW - 6) / 2;
+  const usage = glassUsage(pieces);
+  const listH = Math.max(38, 14 + usage.length * 7);
+  roundRect(pg, M, y - listH, colW, listH, 5, { color: CARD, border: LINE });
+  pg.drawText('Glass you will need', { x: (M + 5) * MM, y: (y - 8) * MM, size: 12, font: f.serif, color: INK });
+  usage.forEach((u, i) => {
+    const ry = y - 16 - i * 7;
+    swatchDot(pg, u.glass, M + 7, ry + 1.2, 2);
+    pg.drawText(u.name, { x: (M + 12) * MM, y: ry * MM, size: 8.5, font: f.bold, color: INK });
+    const right = `${(u.area * 1e4).toFixed(0)} cm²  ·  ${u.pieces}×`;
+    pg.drawText(right, { x: (M + colW - 5) * MM - f.font.widthOfTextAtSize(right, 8), y: ry * MM, size: 8, font: f.font, color: MUTED });
+  });
+  const hx = M + colW + 6;
+  roundRect(pg, hx, y - listH, colW, listH, 5, { color: CARD, border: LINE });
+  pg.drawText('How to use these sheets', { x: (hx + 5) * MM, y: (y - 8) * MM, size: 12, font: f.serif, color: INK });
+  const steps = [
+    'Print at 100 % and check the 50 mm ruler.',
+    'Cut on the solid line (dashed = outline).',
+    '×3 next to a piece: cut it three times.',
+    `Glass ${s.glassThickness} mm, joint ${s.jointWidth} mm (taken off).`,
+  ];
+  steps.forEach((t, i) => {
+    const ry = y - 16 - i * 7;
+    pg.drawCircle({ x: (hx + 7) * MM, y: (ry + 1.2) * MM, size: 2.2 * MM, color: TEAL });
+    pg.drawText(String(i + 1), { x: (hx + 6.2) * MM, y: (ry + 0.1) * MM, size: 7, font: f.bold, color: rgb(1, 1, 1) });
+    pg.drawText(t, { x: (hx + 12) * MM, y: ry * MM, size: 7.5, font: f.font, color: INK, maxWidth: (colW - 16) * MM });
+  });
+
+  const foot = `Made with Glasshouse Studio  ·  ${new Date(solved.design.updatedAt || Date.now()).toLocaleDateString('en-GB')}`;
+  pg.drawText(foot, { x: (pw / 2) * MM - f.font.widthOfTextAtSize(foot, 8) / 2, y: 12 * MM, size: 8, font: f.font, color: MUTED });
+}
+
+function drawPartsList(doc: PDFDocument, solved: SolvedDesign, pieces: FlatPiece[], size: [number, number], f: { font: PDFFont; bold: PDFFont; serif: PDFFont }): void {
+  const [pw, ph] = size;
+  let pg = doc.addPage([pw * MM, ph * MM]);
+  let y = ph - MARGIN - HEADER - 8;
+  pg.drawText('Parts list', { x: MARGIN * MM, y: y * MM, size: 20, font: f.serif, color: INK });
+  y -= 10;
+  const cols = [MARGIN + 3, MARGIN + 13, MARGIN + 23, MARGIN + 38, MARGIN + 64, MARGIN + 104];
   const header = ['#', 'Qty', 'Kind', 'Size (mm)', 'Glass', 'Pane ids'];
-  header.forEach((h, i) => pg.drawText(h, { x: cols[i] * MM, y: y * MM, size: 8, font: bold }));
-  y -= 5;
+  const headerRow = () => {
+    roundRect(pg, MARGIN, y - 2.2, pw - 2 * MARGIN, 7, 3.5, { color: TINTS[0] });
+    header.forEach((h, i) => pg.drawText(h, { x: cols[i] * MM, y: y * MM, size: 8, font: f.bold, color: INK }));
+    y -= 7.5;
+  };
+  headerRow();
+  const idsW = (pw - MARGIN - cols[5] - 2) * MM;
   pieces.forEach((p, i) => {
-    if (y < MARGIN + FOOTER + 4) {
+    const idsText = p.ids.join(', ');
+    const lines = Math.max(1, Math.ceil(f.font.widthOfTextAtSize(idsText, 7) / idsW));
+    const rowH = 4 + lines * 3;
+    if (y - rowH < MARGIN + FOOTER + 4) {
       pg = doc.addPage([pw * MM, ph * MM]);
-      y = ph - MARGIN - HEADER - 6;
+      y = ph - MARGIN - HEADER - 8;
+      headerRow();
     }
-    const row = [`${i + 1}`, `${p.ids.length}`, p.kind, `${p.width.toFixed(1)} × ${p.height.toFixed(1)}`, glassById(p.glass).name];
-    row.forEach((t, c) => pg.drawText(t, { x: cols[c] * MM, y: y * MM, size: c === 4 ? 7 : 8, font }));
-    pg.drawText(p.ids.join(', '), { x: cols[5] * MM, y: y * MM, size: 7, font, maxWidth: (pw - MARGIN - cols[5]) * MM, lineHeight: 8 });
-    const extraLines = Math.floor(font.widthOfTextAtSize(p.ids.join(', '), 7) / ((pw - MARGIN - cols[5]) * MM));
-    y -= 4.5 + extraLines * 2.9;
+    if (i % 2 === 0) roundRect(pg, MARGIN, y - rowH + 3.2, pw - 2 * MARGIN, rowH, 2.5, { color: CREAM });
+    const row = [`${i + 1}`, `${p.ids.length}`, p.kind, `${p.width.toFixed(1)} × ${p.height.toFixed(1)}`];
+    row.forEach((t, c) => pg.drawText(t, { x: cols[c] * MM, y: y * MM, size: 8, font: c === 0 ? f.bold : f.font, color: INK }));
+    swatchDot(pg, p.glass, cols[4] + 1.6, y + 1, 1.6);
+    pg.drawText(glassById(p.glass).name, { x: (cols[4] + 5) * MM, y: y * MM, size: 7.5, font: f.font, color: INK });
+    pg.drawText(idsText, { x: cols[5] * MM, y: y * MM, size: 7, font: f.font, color: MUTED, maxWidth: idsW, lineHeight: 8.5 });
+    y -= rowH;
   });
   const warnings = [...solved.warnings, ...pieces.flatMap((p) => p.warnings)];
   if (warnings.length) {
     y -= 4;
-    line('Warnings', 10, bold);
-    y -= 5;
+    pg.drawText('Good to know', { x: MARGIN * MM, y: y * MM, size: 12, font: f.serif, color: INK });
+    y -= 6;
     for (const w of warnings.slice(0, 20)) {
-      line(`• ${w}`, 7.5);
-      y -= 4;
+      pg.drawText(`•  ${w}`, { x: MARGIN * MM, y: y * MM, size: 7.5, font: f.font, color: INK, maxWidth: (pw - 2 * MARGIN) * MM });
+      y -= 4.5;
     }
   }
 }

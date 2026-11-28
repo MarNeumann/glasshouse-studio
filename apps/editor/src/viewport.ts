@@ -7,9 +7,23 @@ import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { CSS2DObject, CSS2DRenderer } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { type GlassDesign, type Handle, type NumberSpec, type Pane, SPECS, centroid3, glassById, offsetConvex, solveDesign, toWorld } from '@glasshouse/core';
-import { AMBIENCES, type Ambience, type AmbienceTweaks, cuttingMatTexture, loadHdr, tableLook, tableTexture } from './ambience.ts';
-import { PROPS_REACH, buildProps } from './props.ts';
+import { AMBIENCES, type Ambience, type AmbienceTweaks, applyPbr, cuttingMatTexture, loadHdr, tableLook, tableTexture } from './ambience.ts';
+import { buildProps } from './props.ts';
+
+/** Fixed table (mm). Parts must stand within BUILD_RADIUS of its centre; props lie in a ring around that. */
+export const TABLE_RADIUS = 950;
+export const BUILD_RADIUS = 600;
+const PROPS_RING = 360;
+
+/** Keep a ground position inside the build area. */
+export function clampToBuild(p: [number, number]): [number, number] {
+  const r = Math.hypot(p[0], p[1]);
+  if (r <= BUILD_RADIUS) return p;
+  const k = BUILD_RADIUS / r;
+  return [Math.round((p[0] * k) / 10) * 10, Math.round((p[1] * k) / 10) * 10];
+}
 import { PostFX } from './postfx.ts';
+import { addImperfections } from './imperfections.ts';
 import { UV_MM, cameMaterial, realisticGlass, schematicGlass } from './materials.ts';
 import type { Store } from './store.ts';
 
@@ -54,7 +68,12 @@ export class Viewport {
   private props: THREE.Group | null = null;
   /** Height of the wooden plinths under the design (0 = none); the table sits this much lower. */
   private baseH = 0;
-  private woodMat = new THREE.MeshStandardMaterial({ color: '#7a4b2a', roughness: 0.5, metalness: 0 });
+  private woodMat = (() => {
+    // Walnut plinths: scanned dark wood; extruded geometry has UVs in mm, so one tile = 1/1400 of a UV unit.
+    const m = new THREE.MeshStandardMaterial({ color: '#7a4b2a', roughness: 0.5, metalness: 0 });
+    applyPbr(m, 'dark_wood', 1 / 700, 1 / 700, 700 / 250);
+    return m;
+  })();
   private post!: PostFX;
   /** Loaded HDR of the current room (null while loading / for the plain studio). */
   private hdrTex: THREE.Texture | null = null;
@@ -254,14 +273,29 @@ export class Viewport {
     if (real) {
       const look = tableLook(a.table);
       const [side, top] = this.tableTop.material as THREE.MeshStandardMaterial[];
-      top.map = tableTexture(a.table);
-      // Same texture as a bump map: grain, plank seams and marble veins catch the light.
-      top.bumpMap = a.table === 'studio' ? null : top.map;
-      top.bumpScale = a.table === 'marble' ? 0.25 : 0.9;
-      top.roughness = look.roughness;
+      if (look.pbr) {
+        // Repeat is set in layoutTable(); imperfections tile every ~30 cm.
+        applyPbr(top, look.pbr, 1, 1, look.tileMM / 300);
+        applyPbr(side, look.pbr, 1, 1, look.tileMM / 300);
+        side.color.set(look.side).lerp(new THREE.Color(0xffffff), 0.5);
+      } else {
+        top.map = tableTexture(a.table);
+        top.normalMap = null;
+        top.roughnessMap = null;
+        // Same texture as a bump map: plank seams and marble veins catch the light.
+        top.bumpMap = a.table === 'studio' ? null : top.map;
+        top.bumpScale = a.table === 'marble' ? 0.25 : 0.9;
+        top.color.set(0xffffff);
+        top.roughness = look.roughness;
+        addImperfections(top, { scale: look.tileMM / 300, rough: 0.25, dirt: 0.08 });
+        side.map = null;
+        side.normalMap = null;
+        side.roughnessMap = null;
+        side.color.set(look.side);
+        side.roughness = look.roughness + 0.1;
+      }
       top.needsUpdate = true;
-      side.color.set(look.side);
-      side.roughness = look.roughness + 0.1;
+      side.needsUpdate = true;
       this.mat.visible = !!a.mat;
       this.layoutTable();
     }
@@ -269,21 +303,20 @@ export class Viewport {
 
   /** Size the table, mat and texture repeat to the design. */
   private layoutTable() {
-    const { min, max } = this.store.solved.bounds;
-    const cx = (min[0] + max[0]) / 2;
-    const cz = (min[2] + max[2]) / 2;
-    const span = Math.max(max[0] - min[0], max[2] - min[2], 200);
+    // The table is a fixed piece of furniture: it never grows or moves with the design.
     const a = this.ambience;
-    const reach = a.tools || a.cozy ? PROPS_REACH : 120;
-    const radius = Math.max(span * 1.5, span / 2 + reach, 450);
+    const radius = TABLE_RADIUS;
     const thick = 32;
-    this.table.position.set(cx, -this.baseH, cz);
+    this.table.position.set(0, -this.baseH, 0);
     this.tableTop.scale.set(radius, thick, radius);
     this.tableTop.position.y = -thick / 2 - 1.2;
     const look = tableLook(this.ambience.table);
-    const top = (this.tableTop.material as THREE.MeshStandardMaterial[])[1];
-    if (top.map) top.map.repeat.set((2 * radius) / look.tileMM, (2 * radius) / look.tileMM);
-    const matSize = Math.max(Math.ceil((span * 1.35) / 50) * 50, 300);
+    const [side, top] = this.tableTop.material as THREE.MeshStandardMaterial[];
+    const rep = (2 * radius) / look.tileMM;
+    for (const t of [top.map, top.normalMap, top.roughnessMap]) t?.repeat.set(rep, rep);
+    // The rim: once around (2πr) by the table thickness.
+    for (const t of [side.map, side.normalMap, side.roughnessMap]) t?.repeat.set((2 * Math.PI * radius) / look.tileMM, thick / look.tileMM);
+    const matSize = 600;
     this.mat.scale.set(matSize, matSize * 0.75, 1);
     this.mat.position.y = -0.7;
     const mt = (this.mat.material as THREE.MeshStandardMaterial).map!;
@@ -291,7 +324,7 @@ export class Viewport {
 
     // Props: rebuilt only when what they depend on changes (not on every drag frame).
     const solved = this.store.solved;
-    const key = `${a.tools}:${a.cozy}:${Math.round(span / 20)}:${solved.panes.length}:${solved.design.name}:${Object.keys(solved.design.paint ?? {}).length}`;
+    const key = `${a.tools}:${a.cozy}:${solved.panes.length}:${solved.design.name}:${Object.keys(solved.design.paint ?? {}).length}`;
     if (key !== this.propsKey) {
       this.propsKey = key;
       if (this.props) {
@@ -300,7 +333,7 @@ export class Viewport {
         this.props = null;
       }
       if (a.tools || a.cozy) {
-        this.props = buildProps(solved, span / 2, { tools: a.tools, cozy: a.cozy });
+        this.props = buildProps(solved, PROPS_RING, { tools: a.tools, cozy: a.cozy });
         this.table.add(this.props);
       }
     }
@@ -467,11 +500,23 @@ export class Viewport {
     const parts: THREE.BufferGeometry[] = [];
     const joints = new Map<string, THREE.Vector3>();
     const m = new THREE.Matrix4();
-    for (const [a, b] of solved.edges) {
+    const glassHalf = design.settings.glassThickness / 2;
+    const sinkOf = new Map<string, THREE.Vector3>();
+    // Corners that lie under a continuous roof: other came ending there is trimmed so it stays under the glass.
+    const sunkCorners = new Set<string>();
+    solved.edges.forEach(([a, b], ei) => {
+      if (solved.edgeSink[ei]) {
+        sunkCorners.add(edgeKey(a));
+        sunkCorners.add(edgeKey(b));
+      }
+    });
+    for (let ei = 0; ei < solved.edges.length; ei++) {
+      const [a, b] = solved.edges[ei];
+      const sink = solved.edgeSink[ei];
       const A = new THREE.Vector3(...a);
       const B = new THREE.Vector3(...b);
       const dir = B.clone().sub(A);
-      const len = dir.length();
+      let len = dir.length();
       if (len < 0.01) continue;
       dir.divideScalar(len);
       const ka = edgeKey(a);
@@ -481,11 +526,34 @@ export class Viewport {
       if (out.lengthSq() < 1e-6) out.copy(ns[0]);
       out.sub(dir.clone().multiplyScalar(out.dot(dir))).normalize();
       const side = new THREE.Vector3().crossVectors(dir, out).normalize();
+      if (!sink) {
+        const trim = depth / 2 + glassHalf;
+        let t0 = 0;
+        let t1 = len;
+        if (sunkCorners.has(ka)) t0 = Math.min(trim, len / 3);
+        if (sunkCorners.has(kb)) t1 = len - Math.min(trim, len / 3);
+        if (t0 > 0 || t1 < len) {
+          B.copy(A).addScaledVector(dir, t1);
+          A.addScaledVector(dir, t0);
+          len = t1 - t0;
+        }
+      }
+      const center = A.clone().add(B).multiplyScalar(0.5);
+      if (sink) {
+        // Seam under a continuous roof: tuck the whole bead beneath the roof glass (still visible through it).
+        const n = new THREE.Vector3(...sink);
+        const reach = Math.abs(side.dot(n)) * (width / 2) + Math.abs(out.dot(n)) * (depth / 2);
+        const shift = n.multiplyScalar(-(reach + glassHalf + 0.3));
+        center.add(shift);
+        sinkOf.set(ka, shift);
+        sinkOf.set(kb, shift);
+      }
       m.makeBasis(side.multiplyScalar(width), dir.clone().multiplyScalar(len), out.clone().multiplyScalar(depth));
-      m.setPosition(A.clone().add(B).multiplyScalar(0.5));
+      m.setPosition(center);
       parts.push(unit.clone().applyMatrix4(m));
-      joints.set(ka, A);
-      joints.set(kb, B);
+      // Solder blobs sit on the true corners (A/B may have been trimmed above).
+      if (!joints.has(ka)) joints.set(ka, new THREE.Vector3(...a));
+      if (!joints.has(kb)) joints.set(kb, new THREE.Vector3(...b));
     }
     if (!parts.length) return;
     const came = new THREE.Mesh(mergeGeometries(parts), cameMaterial(design.settings.cameColor));
@@ -498,7 +566,11 @@ export class Viewport {
     let i = 0;
     const s = new THREE.Vector3(width * 0.6, width * 0.6, width * 0.6);
     const q = new THREE.Quaternion();
-    for (const p of joints.values()) blobs.setMatrixAt(i++, m.compose(p, q, s));
+    for (const [k, p] of joints) {
+      // Solder blobs on sunk seams sit under the roof glass too.
+      const shift = sinkOf.get(k);
+      blobs.setMatrixAt(i++, m.compose(shift ? p.clone().add(shift) : p, q, s));
+    }
     blobs.castShadow = true;
     this.model.add(blobs);
   }
@@ -593,20 +665,21 @@ export class Viewport {
 
   // ------------------------------------------------------------ camera
 
-  private framing(dir: THREE.Vector3) {
+  private framing(dir: THREE.Vector3, pad = 1.02) {
     const { min, max } = this.store.solved.bounds;
     const center = new THREE.Vector3((min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2);
     const radius = Math.max(new THREE.Vector3(...max).distanceTo(new THREE.Vector3(...min)) / 2, 150);
     const vfov = THREE.MathUtils.degToRad(this.camera.fov / 2);
     const hfov = Math.atan(Math.tan(vfov) * this.camera.aspect);
-    const dist = (radius / Math.sin(Math.min(vfov, hfov))) * 1.02;
+    const dist = (radius / Math.sin(Math.min(vfov, hfov))) * pad;
     return { center, pos: center.clone().add(dir.clone().normalize().multiplyScalar(dist)) };
   }
 
-  frame(animate = true) {
+  /** Fit the design in view; `pad` > 1 leaves more room around it. */
+  frame(animate = true, pad = 1.02) {
     const dir = this.camera.position.clone().sub(this.controls.target).normalize();
     if (dir.lengthSq() < 0.5) dir.set(0.6, 0.42, 0.68);
-    const { center, pos } = this.framing(dir);
+    const { center, pos } = this.framing(dir, pad);
     if (!animate) {
       this.controls.target.copy(center);
       this.camera.position.copy(pos);
@@ -652,6 +725,7 @@ export class Viewport {
     this.onFrame();
   }
 
+
   /** Screen position (px inside the viewport) of a world point, or null when behind the camera. */
   screenPos(p: THREE.Vector3): { x: number; y: number } | null {
     const v = p.clone().project(this.camera);
@@ -688,7 +762,7 @@ export class Viewport {
     this.raycaster.setFromCamera(this.pointer, this.camera);
     const hit = this.raycaster.intersectObjects(this.paneMeshes, false)[0];
     const g = this.groundPoint();
-    return { moduleId: hit ? (hit.object.userData.pane as Pane).moduleId : null, ground: g ? [Math.round(g.x / 10) * 10, Math.round(g.z / 10) * 10] : null };
+    return { moduleId: hit ? (hit.object.userData.pane as Pane).moduleId : null, ground: g ? clampToBuild([Math.round(g.x / 10) * 10, Math.round(g.z / 10) * 10]) : null };
   }
 
   private showHud(text: string | null, e?: PointerEvent) {
@@ -923,8 +997,10 @@ export class Viewport {
       const p = this.groundPoint();
       if (!p) return;
       const snap = e.altKey ? 1 : 10;
-      const nx = Math.round((d.startPos[0] + p.x - d.grab.x) / snap) * snap;
-      const nz = Math.round((d.startPos[1] + p.z - d.grab.z) / snap) * snap;
+      const [nx, nz] = clampToBuild([
+        Math.round((d.startPos[0] + p.x - d.grab.x) / snap) * snap,
+        Math.round((d.startPos[1] + p.z - d.grab.z) / snap) * snap,
+      ]);
       this.store.update((des) => {
         const m = des.modules.find((x) => x.id === d.rootId);
         if (m) m.position = [nx, nz];

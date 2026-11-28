@@ -66,7 +66,7 @@ export class EditorBridge {
       // On (re)connect the newer design wins: the agent may have edited while the editor was away.
       if (msg.type === 'hello' && this.getDesign().updatedAt > incoming.updatedAt) this.push({ frame: true });
       else this.onEditorDesign(incoming);
-    } else if (msg.type === 'screenshot' && msg.id && msg.dataUrl) {
+    } else if (msg.type === 'screenshot' && msg.id && msg.dataUrl !== undefined) {
       this.pending.get(msg.id)?.(msg.dataUrl);
       this.pending.delete(msg.id);
     }
@@ -75,6 +75,29 @@ export class EditorBridge {
   push(opts: { frame?: boolean; select?: string } = {}) {
     if (!this.connected) return;
     this.editor!.send(JSON.stringify({ type: 'set_design', design: this.getDesign(), ...opts }));
+  }
+
+  /** Click an element of the editor UI (CSS selector). */
+  click(selector: string) {
+    if (this.connected) this.editor!.send(JSON.stringify({ type: 'click', selector }));
+    return this.connected;
+  }
+
+  /** Start the onboarding tour in the editor (optionally at a step). */
+  tour(step = 0) {
+    if (this.connected) this.editor!.send(JSON.stringify({ type: 'tour', step }));
+    return this.connected;
+  }
+
+  /** Snapshot of the whole editor UI (desktop app only). */
+  ui(timeoutMs = 12000): Promise<string | null> {
+    if (!this.connected) return Promise.resolve(null);
+    const id = `u${++this.seq}`;
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => { this.pending.delete(id); resolve(null); }, timeoutMs);
+      this.pending.set(id, (url) => { clearTimeout(timer); resolve(url || null); });
+      this.editor!.send(JSON.stringify({ type: 'ui', id }));
+    });
   }
 
   screenshot(view: View, mode?: 'schematic' | 'realistic', ambience?: string, roomRotation?: number, timeoutMs = 15000): Promise<string | null> {

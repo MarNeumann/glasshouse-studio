@@ -35,3 +35,7 @@ Editor for glass terrariums: parametric modules → planar labelled glass panes 
   Split panes keep `paintId` = original id — always look up glass with `pane.paintId ?? pane.id`.
 * Handles carry `kind` (size/count/shape); the quick bar (`apps/editor/src/quickbar.ts`) follows the selection via
   `viewport.onFrame` + `screenPos`.
+* Onboarding = `apps/editor/src/tour.ts` (speech bubbles only, no character; the unused Pip owl lives in `pip.ts`/`pip3d.ts`): chat bubbles, every step waits for the user;
+  task steps detect completion and then wait for a click. Loading screen lives in `apps/editor/index.html`.
+* Surfaces get light imperfections (`imperfections.ts`): injected via onBeforeCompile for mapped materials, or used
+  as roughness maps (glass shine, metals). Scanned woods (Poly Haven CC0) are in `public/tex`, see `applyPbr()`.

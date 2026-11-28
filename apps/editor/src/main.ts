@@ -4,6 +4,8 @@ import { EXAMPLES } from '@glasshouse/core';
 import { Home } from './home.ts';
 import { mountQuickbar } from './quickbar.ts';
 import { Tour } from './tour.ts';
+import { sfx } from './sound.ts';
+import { music } from './music.ts';
 import { migrateLegacyDesign } from './projects.ts';
 import { Store } from './store.ts';
 import { Actions, mountUI } from './ui.ts';
@@ -20,7 +22,7 @@ app.append(viewportHost);
 const viewport = new Viewport(viewportHost, store);
 // The pretty view (in the workshop) is always where the app starts.
 try {
-  const amb = JSON.parse(localStorage.getItem('glasshouse.ambience') ?? 'null');
+  const amb = JSON.parse(localStorage.getItem('glasshouse.ambience.v2') ?? 'null');
   if (amb?.id) {
     const tweaks = Object.fromEntries(['rotation', 'blur', 'exposure', 'table', 'mat', 'tools', 'cozy', 'painted', 'warmth', 'toon'].filter((k) => amb[k] !== undefined).map((k) => [k, amb[k]]));
     viewport.setAmbience(amb.id, tweaks);
@@ -40,10 +42,25 @@ migrateLegacyDesign().then(async () => {
   } else if (!(await home.reopenLast())) {
     await home.newFromExample(EXAMPLES[0]);
   }
+  // The first project is on the table: let the loading screen go after a frame or two.
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    const loading = document.getElementById('loading');
+    loading?.classList.add('done');
+    sfx.sparkle();
+    setTimeout(() => loading?.remove(), 600);
+  }));
   // First visit: show the finished house, the key tools, then build it together.
-  if (!Tour.seen) setTimeout(() => tour.start(), 600);
+  if (!Tour.seen) setTimeout(() => tour.start(), 900);
 });
 const tour = new Tour(store, viewport, actions, home);
+// Background music (⋯ menu): starts with the first click — webviews block sound before that.
+music.autostart();
+// Preview the tour on the open project (agent / dev aid): optional start step.
+window.addEventListener('glasshouse:tour-preview', (e) => {
+  const step = (e as CustomEvent<number>).detail;
+  if (step < 0) tour.stop();
+  else tour.start(step);
+});
 window.addEventListener('glasshouse:tour', async () => {
   await home.newFromExample(EXAMPLES[0]);
   tour.start();
@@ -95,3 +112,29 @@ window.addEventListener('keydown', (e) => {
 
 // Expose for debugging in the devtools console.
 Object.assign(window, { glasshouse: { store, viewport, actions } });
+
+// ---- whimsical sound design
+// Any button: a tiny pop (specific actions add their own sound on top).
+document.addEventListener('click', (e) => {
+  if ((e.target as HTMLElement).closest('button, .swatch, .chip, summary')) sfx.pop();
+}, true);
+// Design changes: plop when parts appear, drop when they go, tink when glass is painted, pop on selecting.
+{
+  let modules = store.design.modules.length;
+  let paint = JSON.stringify(store.design.paint ?? {});
+  let selected = store.selected;
+  store.on((c) => {
+    if (c.design && c.source !== 'load') {
+      const n = store.design.modules.length;
+      if (n > modules) sfx.plop();
+      else if (n < modules) sfx.drop();
+      const p = JSON.stringify(store.design.paint ?? {});
+      if (p !== paint) sfx.tink();
+      paint = p;
+    }
+    if (c.source === 'load') paint = JSON.stringify(store.design.paint ?? {});
+    modules = store.design.modules.length;
+    if (store.selected !== selected && store.selected) sfx.pop();
+    selected = store.selected;
+  });
+}

@@ -8,7 +8,10 @@ export const BRIDGE_PORT = 7317;
 type ServerMsg =
   | { type: 'set_design'; design: unknown; frame?: boolean; select?: string }
   | { type: 'screenshot'; id: string; view?: 'current' | 'iso' | 'front' | 'side' | 'top'; mode?: 'schematic' | 'realistic'; ambience?: string; roomRotation?: number }
-  | { type: 'select'; id: string | null };
+  | { type: 'select'; id: string | null }
+  | { type: 'ui'; id: string }
+  | { type: 'tour'; step?: number }
+  | { type: 'click'; selector: string };
 
 /**
  * Keeps the editor in sync with a locally running MCP server so an agent can edit the
@@ -54,6 +57,18 @@ export function startBridge(store: Store, viewport: Viewport, onStatus: (connect
         } catch (e) {
           send({ type: 'error', message: (e as Error).message });
         }
+      } else if (msg.type === 'ui') {
+        // Snapshot of the whole UI, taken natively by the webview (works even if the window is on another Space).
+        try {
+          const { invoke } = await import('@tauri-apps/api/core');
+          send({ type: 'screenshot', id: msg.id, dataUrl: await invoke<string>('ui_snapshot') });
+        } catch (e) {
+          send({ type: 'screenshot', id: msg.id, dataUrl: '', error: String(e) });
+        }
+      } else if (msg.type === 'click') {
+        document.querySelector<HTMLElement>(msg.selector)?.click();
+      } else if (msg.type === 'tour') {
+        window.dispatchEvent(new CustomEvent('glasshouse:tour-preview', { detail: msg.step ?? 0 }));
       } else if (msg.type === 'select') {
         store.select(msg.id);
       } else if (msg.type === 'screenshot') {
