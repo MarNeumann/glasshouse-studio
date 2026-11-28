@@ -646,15 +646,13 @@ body.touring .ref-panel { max-height: calc(100% - 56px - 250px); }
 }
 .pip-chat.ready .pip-bubble::after { background: #fffbef; }
 
-/* SoundCloud player: hidden; shown small (bottom right) only if the webview refuses to start it from the ⋯ menu */
+/* SoundCloud player: always invisible (kept rendered so it can play) */
 .music-player {
-  position: fixed; right: 370px; bottom: 50px; z-index: 60; width: 320px; padding: 8px; border-radius: 18px;
+  position: fixed; right: 0; bottom: 0; z-index: -1; width: 320px; visibility: hidden; padding: 8px; border-radius: 18px;
   background: var(--card); border: 1px solid var(--border); box-shadow: var(--shadow-lift);
   opacity: 0; pointer-events: none; transform: translateY(10px); transition: opacity 0.2s, transform 0.2s;
 }
-.music-player.show { opacity: 1; pointer-events: auto; transform: none; }
 .music-player iframe { width: 100%; height: 116px; border: 0; border-radius: 12px; display: block; }
-.music-close { position: absolute; right: -8px; top: -8px; width: 24px; height: 24px; border-radius: 50%; border: 1px solid var(--border); background: var(--card); cursor: pointer; font-weight: 800; color: var(--ink); }
 
 /* ⋯ menu: toggles get a small switch; no highlight blocks that run into each other */
 .menu { display: grid; gap: 2px; }

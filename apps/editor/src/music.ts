@@ -1,8 +1,8 @@
 /**
  * Background music: the SoundCloud profile "chillpeach" through the official SoundCloud widget, controlled from
  * the ⋯ menu. Starts with the first click in the app — webviews don't allow sound
- * before a user gesture. If the webview still refuses to start the embedded player, a small visible player opens
- * so you can press play yourself.
+ * before a user gesture. The player itself stays invisible: we try to start right away (works where the browser
+ * allows autoplay) and otherwise retry on every click / key press until it plays.
  */
 const PROFILE = 'https://soundcloud.com/chillpeach';
 const PREF = 'glasshouse.music.v1';
@@ -27,7 +27,6 @@ class Music {
   private widget: SCWidget | null = null;
   private ready: Promise<void> | null = null;
   private listeners = new Set<(playing: boolean) => void>();
-  private panel: HTMLElement | null = null;
 
   /** User preference: music on unless switched off. */
   get wanted() {
@@ -49,21 +48,15 @@ class Music {
     this.ready = new Promise((resolve, reject) => {
       const holder = document.createElement('div');
       holder.className = 'music-player';
-      const close = document.createElement('button');
-      close.className = 'music-close';
-      close.textContent = '×';
-      close.title = 'Hide player';
-      close.onclick = () => holder.classList.remove('show');
       const iframe = document.createElement('iframe');
       iframe.allow = 'autoplay; encrypted-media';
       iframe.title = 'Music — chillpeach on SoundCloud';
       iframe.src =
         'https://w.soundcloud.com/player/?url=' + encodeURIComponent(PROFILE) +
         '&auto_play=false&hide_related=true&show_comments=false&show_user=true&show_reposts=false&show_teaser=false&visual=false&color=%23f7d453';
-      holder.append(close, iframe);
+      holder.append(iframe);
       document.body.append(holder);
       this.iframe = iframe;
-      this.panel = holder;
       const script = document.createElement('script');
       script.src = 'https://w.soundcloud.com/player/api.js';
       script.onload = () => {
@@ -94,9 +87,8 @@ class Music {
       return;
     }
     this.widget?.play();
-    // If the webview blocks starting the embedded player, show it so a click inside can start it.
     setTimeout(() => {
-      if (!this.playing) this.panel?.classList.add('show');
+      if (!this.playing) this.starting = false;
     }, 1500);
   }
 
@@ -104,7 +96,6 @@ class Music {
     localStorage.setItem(PREF, 'off');
     this.starting = false;
     this.widget?.pause();
-    this.panel?.classList.remove('show');
   }
 
   toggle() {
@@ -115,14 +106,23 @@ class Music {
   /** Start with the first user gesture (if the user hasn't switched music off). */
   autostart() {
     if (!this.wanted) return;
-    this.load().catch(() => {});
-    const go = () => {
+    // Try straight away — some browsers allow it (e.g. on sites you visit often).
+    this.load().then(() => {
+      if (this.wanted && !this.playing) this.widget?.play();
+    }, () => {});
+    const stop = () => {
       window.removeEventListener('pointerdown', go, true);
       window.removeEventListener('keydown', go, true);
-      if (this.wanted && !this.playing) this.play();
+    };
+    const go = () => {
+      if (!this.wanted || this.playing) return stop();
+      // Call play inside the gesture when the player is ready, so the browser counts the click.
+      if (this.widget) this.widget.play();
+      else this.play();
     };
     window.addEventListener('pointerdown', go, true);
     window.addEventListener('keydown', go, true);
+    this.onChange((p) => p && stop());
   }
 
   get loadedFrame() {
