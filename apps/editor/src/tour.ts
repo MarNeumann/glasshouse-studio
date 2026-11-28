@@ -104,15 +104,7 @@ export class Tour {
       // ---------------------------------------------------------------- build together
       {
         kind: 'task',
-        text: 'Here’s an empty table — and a photo of the house we’re making. Open the <b>Reference</b> photo up here to see where we want to go.',
-        target: this.el('.ref-toggle'),
-        watchDom: true,
-        done: () => !!document.querySelector('.ref-panel.show'),
-        doIt: () => document.querySelector<HTMLButtonElement>('.ref-toggle')?.click(),
-      },
-      {
-        kind: 'task',
-        text: 'First the walls! Drag the <b>Hexagon</b> from the left onto the table — or just click it.',
+        text: 'Here’s an empty table. First the walls! Drag the <b>Hexagon</b> from the left onto the table — or just click it.',
         target: this.el('[data-tool="hexagon"]'),
         done: () => !!this.body(),
         doIt: () => this.actions.addBodyAt('polygon', 6, [0, 0]),
