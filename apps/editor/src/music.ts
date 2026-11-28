@@ -67,7 +67,7 @@ class Music {
         const w = SC.Widget(iframe);
         w.bind(SC.Widget.Events.READY, () => {
           this.widget = w;
-          w.setVolume(35);
+          w.setVolume(18);
           resolve();
         });
         w.bind(SC.Widget.Events.PLAY_PROGRESS, () => {
