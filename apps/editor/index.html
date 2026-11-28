@@ -78,7 +78,7 @@
           var l = document.getElementById('loading');
           if (!l || l.classList.contains('done') || l.classList.contains('ready')) return clearInterval(t);
           i = (i + 1) % lines.length; el.style.opacity = 0;
-          setTimeout(function () { el.textContent = lines[i]; el.style.opacity = 1; }, 250);
+          setTimeout(function () { if (l.classList.contains('ready')) { el.style.opacity = 1; return; } el.textContent = lines[i]; el.style.opacity = 1; }, 250);
         }, 1700);
       })();
     </script>
