@@ -42,3 +42,7 @@ Editor for glass terrariums: parametric modules → planar labelled glass panes 
 * Music: audio files in `apps/editor/music/` are bundled automatically (import.meta.glob) and played via `<audio>`;
   settings in `apps/editor/src/music.config.ts` (shuffle, volume, SoundCloud fallback when the folder is empty).
   Sound can only start with a user gesture — the "Let's go" button on the loading screen is that gesture.
+* Paper model export: `packages/core/src/papercraft.ts`. `unfoldDesign` welds pane vertices, links edges (exact shared,
+  partial overlap from joins, or "under" another pane for continuous eaves), unfolds greedily into islands that fit a
+  page (coplanar neighbours first, then longest seam; overlap + page-fit checks), then puts one numbered glue tab per
+  seam. `exportPapercraft` draws it; shared PDF look (theme, ruler, swatches) lives in `pdfstyle.ts`.

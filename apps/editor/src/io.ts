@@ -54,8 +54,8 @@ export async function openDesignFile(): Promise<GlassDesign | null> {
   });
 }
 
-export async function savePdfFile(bytes: Uint8Array, designName: string): Promise<string | null> {
-  const name = `${slug(designName)}-cut-sheets.pdf`;
+export async function savePdfFile(bytes: Uint8Array, designName: string, suffix = 'cut-sheets'): Promise<string | null> {
+  const name = `${slug(designName)}-${suffix}.pdf`;
   if (isTauri) {
     const { save } = await import('@tauri-apps/plugin-dialog');
     const { writeFile } = await import('@tauri-apps/plugin-fs');

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   PRESETS, createDesign, createModule, designStats, dot, exportPdf, flattenDesign, parseDesign, paintPanes,
   planarityError, polygonArea2, shapeSignature, solveDesign, sub, ROOF_STYLES, centroid3,
+  EXAMPLES, PAGE_SIZES, autoPaperScale, exportPapercraft, unfoldDesign,
 } from '../src/index.ts';
 import type { Vec2 } from '../src/index.ts';
 
@@ -345,5 +346,63 @@ describe('continuous eave seams', () => {
     const f = solveDesign(createDesign('h', [body, roof]));
     expect(f.edges.filter(([a, b]) => Math.abs(a[1] - 235) < 0.05 && Math.abs(b[1] - 235) < 0.05).length).toBeGreaterThan(0);
     expect(f.edgeSink.every((x) => x === null)).toBe(true);
+  });
+});
+
+describe('papercraft', () => {
+  const designs = () => [...allStyleDesigns(), ...EXAMPLES.map((e) => e.make())];
+
+  it('unfolds every pane exactly once, true to scale, and every part fits a page', () => {
+    for (const d of designs()) {
+      const solved = solveDesign(d);
+      const net = unfoldDesign(solved, { pageSize: 'A4' });
+      const faces = net.islands.flatMap((i) => i.faces);
+      expect(faces.map((f) => f.paneId).sort(), d.name).toEqual(solved.panes.map((p) => p.id).sort());
+      for (const f of faces) {
+        const pane = solved.panes.find((p) => p.id === f.paneId)!;
+        // Same edge lengths as in 3D, times the scale.
+        f.pts.forEach((a, i) => {
+          const b = f.pts[(i + 1) % f.pts.length];
+          const A = pane.pts[i], B = pane.pts[(i + 1) % pane.pts.length];
+          expect(Math.hypot(b[0] - a[0], b[1] - a[1])).toBeCloseTo(Math.hypot(B[0] - A[0], B[1] - A[1], B[2] - A[2]) * net.scale, 3);
+        });
+        // Printed side is the outside: counter-clockwise like the pane seen from outside.
+        expect(polygonArea2(f.pts)).toBeGreaterThan(0);
+      }
+      const [pw, ph] = PAGE_SIZES.A4;
+      for (const isl of net.islands) expect(Math.min(isl.width, isl.height), `${d.name} ${isl.name}`).toBeLessThanOrEqual(Math.min(pw, ph) - 20 + 1e-6);
+    }
+  });
+
+  it('every seam number shows up on a glue tab', () => {
+    for (const d of designs()) {
+      const net = unfoldDesign(solveDesign(d));
+      const onTabs = new Set(net.islands.flatMap((i) => i.tabs.flatMap((t) => t.label.split('/'))));
+      const marked = new Set(net.islands.flatMap((i) => i.marks.map((m) => m.label)));
+      for (let k = 1; k <= net.seams; k++) expect(onTabs.has(String(k)) || marked.has(String(k)), `${d.name} seam ${k}`).toBe(true);
+    }
+  });
+
+  it('a closed box unfolds into one part with folds and tabs', () => {
+    const body = createModule('body', { shape: 'rect', width: 40, depth: 30, height: 25, rows: 1, cols: 1 });
+    const roof = createModule('roof', { style: 'pyramid' }, { parent: body.id });
+    const net = unfoldDesign(solveDesign(createDesign('box', [body, roof])), { scale: 1 });
+    expect(net.islands.length).toBe(1);
+    expect(net.islands[0].folds.length).toBeGreaterThan(3);
+    expect(net.islands[0].tabs.length).toBeGreaterThan(0);
+  });
+
+  it('auto scale shrinks big models to a desk-sized paper model', () => {
+    const big = createModule('body', { shape: 'rect', width: 900, depth: 300, height: 600, rows: 1 });
+    expect(autoPaperScale(solveDesign(createDesign('big', [big])))).toBeLessThanOrEqual(0.25);
+    const small = createModule('body', { shape: 'rect', width: 100, depth: 80, height: 60, rows: 1 });
+    expect(autoPaperScale(solveDesign(createDesign('small', [small])))).toBe(1);
+  });
+
+  it('exports a PDF, in colour and plain', async () => {
+    for (const color of [true, false]) {
+      const bytes = await exportPapercraft(solveDesign(EXAMPLES[0].make()), { color });
+      expect(new TextDecoder().decode(bytes.slice(0, 5))).toBe('%PDF-');
+    }
   });
 });
