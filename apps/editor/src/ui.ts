@@ -8,6 +8,8 @@ import {
   PRESETS,
   createModule,
   designStats,
+  autoPaperScale,
+  exportPapercraft,
   exportPdf,
   newId,
   removeModule,
@@ -55,6 +57,7 @@ export const ICONS = {
   build: svg('<path d="M5 15l11-9 11 9"/><path d="M8 13v13h16V13"/><path d="M13 26v-7h6v7"/>'),
   glass: svg('<path d="M16 4c6.6 0 12 4.6 12 10.2 0 3.5-2.8 5.3-5.6 5.3h-2.6c-1.7 0-2.6 1.5-1.8 2.9.9 1.6-.2 3.6-2 3.6C9.4 26 4 21.4 4 15S9.4 4 16 4z"/><circle cx="10" cy="14" r="1.8" fill="currentColor"/><circle cx="14" cy="9" r="1.8" fill="currentColor"/><circle cx="20" cy="9.5" r="1.8" fill="currentColor"/><circle cx="23.5" cy="14" r="1.8" fill="currentColor"/>'),
   photo: svg('<rect x="4" y="7" width="24" height="19" rx="4"/><circle cx="12" cy="14" r="2.5"/><path d="M4 23l7-6 5 4 5-5 7 6"/>'),
+  paper: svg('<path d="M4 9l9-4 6 3 9-3v18l-9 4-6-3-9 4z"/><path d="M13 5v18M19 8v18" opacity=".45"/>'),
   print: svg('<path d="M9 12V5h14v7"/><rect x="4" y="12" width="24" height="10" rx="3"/><path d="M9 18h14v9H9z"/><circle cx="23" cy="15.5" r="1" fill="currentColor"/>'),
   room: svg('<path d="M4 15L16 5l12 10"/><path d="M7 13v13h18V13"/><path d="M16 23.5s-4.5-2.6-4.5-5.6a2.3 2.3 0 014.5-.9 2.3 2.3 0 014.5.9c0 3-4.5 5.6-4.5 5.6z" fill="currentColor" stroke="none"/>'),
   pencil: svg('<path d="M20 6l6 6L12 26H6v-6z"/><path d="M17 9l6 6"/>'),
@@ -101,8 +104,15 @@ export interface PdfSettings {
   group: boolean;
 }
 
+export interface PaperSettings {
+  /** Paper mm per model mm, or 'auto'. */
+  scale: number | 'auto';
+  color: boolean;
+}
+
 export class Actions {
   pdf: PdfSettings = { pageSize: 'A4', group: true };
+  paper: PaperSettings = { scale: 'auto', color: true };
   constructor(private store: Store, private viewport: Viewport) {}
 
   private get sel(): ModuleNode | undefined {
@@ -321,17 +331,32 @@ export class Actions {
     }
   }
 
+  /** A pretty render of the model for a cover page (optional). */
+  private async coverShot(): Promise<Uint8Array | undefined> {
+    try {
+      const url = await this.viewport.thumbnail(null, 1600, 1000);
+      return Uint8Array.from(atob(url.split(',')[1]), (c) => c.charCodeAt(0));
+    } catch {
+      return undefined;
+    }
+  }
+
+  async exportPapercraft() {
+    try {
+      if (!this.store.solved.panes.length) return toast('Nothing to export yet.', 'error');
+      const cover = await this.coverShot();
+      const bytes = await exportPapercraft(this.store.solved, { pageSize: this.pdf.pageSize, ...this.paper, cover });
+      const where = await savePdfFile(bytes, this.store.design.name, 'paper-model');
+      if (where) toast(`Exported paper model → ${where}`);
+    } catch (e) {
+      toast(`Paper model export failed: ${(e as Error).message}`, 'error');
+    }
+  }
+
   async exportPdf() {
     try {
       if (!this.store.solved.panes.length) return toast('Nothing to export yet.', 'error');
-      // A pretty render of the model for the cover page.
-      let cover: Uint8Array | undefined;
-      try {
-        const url = await this.viewport.thumbnail(null, 1600, 1000);
-        cover = Uint8Array.from(atob(url.split(',')[1]), (c) => c.charCodeAt(0));
-      } catch {
-        /* cover is optional */
-      }
+      const cover = await this.coverShot();
       const bytes = await exportPdf(this.store.solved, { ...this.pdf, cover });
       const where = await savePdfFile(bytes, this.store.design.name);
       if (where) toast(`Exported cut sheets → ${where}`);
@@ -530,6 +555,7 @@ export function mountUI(root: HTMLElement, store: Store, viewport: Viewport, act
         item(ICONS.open, 'Open file…', '⌘O', () => actions.open()),
         item(ICONS.save, 'Save to file…', '⌘S', () => actions.save()),
         item(ICONS.print, 'Print cut sheets…', '⌘E', () => actions.exportPdf()),
+        item(ICONS.paper, 'Paper model…', '⇧⌘E', () => actions.exportPapercraft()),
         h('div', { class: 'menu-sep' }),
         toggle(ICONS.labels, 'Piece names', 'L', () => viewport.showLabels, () => actions.toggleLabels()),
         item(ICONS.frame, 'Show everything', 'F', () => actions.frame()),
@@ -869,5 +895,22 @@ function renderPrint(page: HTMLElement, store: Store, actions: Actions) {
         h('button', { class: `chip ${k === actions.pdf.pageSize ? 'on' : ''}`, onclick: () => { actions.pdf.pageSize = k; renderPrint(page, store, actions); } }, k)))),
     h('div', { class: 'field row' }, h('label', { title: 'Draw each shape once and write how many you need' }, 'Group same pieces'),
       h('input', { type: 'checkbox', class: 'switch', checked: actions.pdf.group ? 'checked' : false, onchange: (e: Event) => (actions.pdf.group = (e.target as HTMLInputElement).checked) })),
+  ));
+
+  // Paper model: the same house unfolded into nets with numbered glue tabs.
+  const ratio = (v: number) => (v >= 1 ? '1:1' : `1:${+(1 / v).toFixed(2)}`);
+  const auto = autoPaperScale(store.solved, actions.pdf.pageSize);
+  const scales: (number | 'auto')[] = ['auto', 1, 0.5, 1 / 3, 0.25, 0.2];
+  const ps = actions.paper;
+  page.append(h('section', { class: 'card' },
+    h('h3', {}, 'Paper model'),
+    h('p', { class: 'muted' }, 'Try your design in paper first: every pane unfolded into parts with fold lines and numbered glue tabs.'),
+    h('div', { class: 'field' }, h('label', {}, 'Scale'),
+      h('div', { class: 'chips' }, ...scales.map((v) =>
+        h('button', { class: `chip ${v === ps.scale ? 'on' : ''}`, onclick: () => { ps.scale = v; renderPrint(page, store, actions); } },
+          v === 'auto' ? `Auto (${ratio(auto)})` : ratio(v))))),
+    h('div', { class: 'field row' }, h('label', { title: 'Print the glass colours and lead lines, or plain outlines to colour in yourself' }, 'Glass colours'),
+      h('input', { type: 'checkbox', class: 'switch', checked: ps.color ? 'checked' : false, onchange: (e: Event) => (ps.color = (e.target as HTMLInputElement).checked) })),
+    h('button', { class: 'big-print paper', onclick: () => actions.exportPapercraft(), html: `${ICONS.paper}Print paper model` }),
   ));
 }

@@ -20,6 +20,8 @@ import {
   defaultDesign,
   designStats,
   exportPdf,
+  exportPapercraft,
+  unfoldDesign,
   flattenDesign,
   glassUsage,
   normalizeParams,
@@ -412,6 +414,30 @@ server.registerTool(
     else cover = await renderPng(solved, 'iso').catch(() => undefined);
     await writeFile(out, await exportPdf(solved, { pageSize, group, cover }));
     return text(`Wrote ${out}`);
+  },
+);
+
+server.registerTool(
+  'export_papercraft',
+  {
+    description: 'Write a paper-model PDF: the panes unfolded into nets with mountain/valley fold lines and numbered glue tabs (printed side = outside).',
+    inputSchema: {
+      path: z.string().describe('Output .pdf path (relative paths resolve against the server\'s working directory).'),
+      pageSize: z.enum(['A4', 'A3', 'Letter']).optional(),
+      scale: z.number().positive().max(1).optional().describe('Paper mm per model mm, e.g. 0.5 for 1:2. Default: auto (desk-sized model, every pane fits a page).'),
+      color: z.boolean().optional().describe('Print glass colours and came lines (default true).'),
+    },
+  },
+  async ({ path, pageSize, scale, color }) => {
+    const out = resolve(path.endsWith('.pdf') ? path : `${path}.pdf`);
+    const solved = solveDesign(design);
+    let cover: Uint8Array | undefined;
+    const shot = await bridge.screenshot('iso', 'realistic').catch(() => null);
+    if (shot) cover = Buffer.from(shot.split(',')[1], 'base64');
+    else cover = await renderPng(solved, 'iso').catch(() => undefined);
+    const net = unfoldDesign(solved, { pageSize, scale });
+    await writeFile(out, await exportPapercraft(solved, { pageSize, scale: net.scale, color, cover }));
+    return text(`Wrote ${out} — scale 1:${+(1 / net.scale).toFixed(2)}, ${net.islands.length} parts, ${net.seams} glue seams.${net.warnings.length ? ` ⚠ ${net.warnings.join('; ')}` : ''}`);
   },
 );
 

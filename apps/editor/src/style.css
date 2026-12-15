@@ -363,6 +363,8 @@ input.switch:checked::after { left: 19px; }
 .big-print svg { width: 21px; height: 21px; }
 .big-print:hover { filter: brightness(1.03); box-shadow: var(--shadow), inset 0 -2px 0 var(--yellow-deep); }
 .big-print:active { transform: scale(0.98); }
+.big-print.paper { background: var(--card-2); border: 1px solid var(--border); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08); }
+.big-print.paper:hover { box-shadow: var(--shadow); }
 
 /* ================================================================ status + toast */
 .status {

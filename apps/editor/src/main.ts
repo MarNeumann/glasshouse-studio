@@ -118,7 +118,8 @@ window.addEventListener('keydown', (e) => {
     actions.open();
   } else if (mod && e.key.toLowerCase() === 'e') {
     e.preventDefault();
-    actions.exportPdf();
+    if (e.shiftKey) actions.exportPapercraft();
+    else actions.exportPdf();
   } else if (mod) {
     return;
   } else if (e.key === 'Delete' || e.key === 'Backspace') {
