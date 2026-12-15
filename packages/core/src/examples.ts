@@ -194,4 +194,21 @@ export const EXAMPLES: Example[] = [
         { came: 'lead' },
       ),
   },
+  {
+    id: 'square-tower',
+    name: 'My first glasshouse',
+    description: 'Tall square tower with an emerald base band and arched windows, a faceted dome with arched eaves, a flaring lantern and a pointed cap.',
+    reference: 'reference/square-tower.jpg',
+    notes: 'About 26 × 26 cm and 81 cm tall. Lead came, clear glass with an emerald green band at the bottom, two columns of tall panes per side under round arches, a top band; a three-ring faceted dome whose glass runs on past the walls in arches, a lantern that widens upward with swag arches, a pyramid cap with arched eaves, on a wooden base.',
+    make: () =>
+      painted(
+        stack('My first glasshouse', [
+          ['body', { shape: 'polygon', sides: 4, diameter: 315, height: 540, rows: 1, cols: 2, baseBand: 50, topBand: 90, archRow: 2, archStyle: 'round', archRise: 30, woodBase: true }, 'Tower'],
+          ['roof', { style: 'dome', height: 45, rows: 3, topRatio: 0.6, overhang: 29, eaveStyle: 'continuous', eaveArch: 'round', eaveArchRise: 37 }, 'Dome'],
+          ['body', { height: 80, rows: 1, baseBand: 60, taper: 1.23, archRow: 1, archStyle: 'swag', archRise: 35 }, 'Lantern'],
+          ['roof', { style: 'pyramid', height: 145, overhang: 30, eaveStyle: 'continuous', eaveArch: 'round', eaveArchRise: 39 }, 'Cap'],
+        ]),
+        [[0, { row: 1 }, 'emerald']],
+      ),
+  },
 ];

@@ -10,3 +10,5 @@ docs/reference/*.jpg
 apps/editor/public/reference/*.jpg
 # …except the onboarding photo, which ships with the app.
 !apps/editor/public/reference/hexagon-swag.jpg
+# …and the square tower, whose "photo" is the app's own render.
+!apps/editor/public/reference/square-tower.jpg

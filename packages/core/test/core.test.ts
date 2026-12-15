@@ -406,3 +406,16 @@ describe('papercraft', () => {
     }
   });
 });
+
+describe('square tower example', () => {
+  it('matches the cut sheets it was rebuilt from (48 pieces, 9 shapes, 26 × 26 × 81 cm, 15.4 m of lead)', () => {
+    const solved = solveDesign(EXAMPLES.find((e) => e.id === 'square-tower')!.make());
+    const st = designStats(solved);
+    expect(st.panes).toBe(48);
+    expect(st.uniquePieces).toBe(9);
+    expect(st.size.h).toBeCloseTo(810, 3);
+    expect(st.size.w).toBeCloseTo(263.75, 1);
+    expect(st.jointLength).toBeCloseTo(15.4, 1);
+    expect(solved.warnings).toEqual([]);
+  });
+});
