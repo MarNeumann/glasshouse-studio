@@ -166,6 +166,13 @@ export function parseDesign(input: unknown): GlassDesign {
   const gt = Number(s.glassThickness);
   const cw = Number(s.cameWidth);
   const glassIds = new Set(GLASS_LIBRARY.map((g) => g.id));
+  let byGlass: Record<string, number> | undefined;
+  if (s.thicknessByGlass && typeof s.thicknessByGlass === 'object') {
+    for (const [k, v] of Object.entries(s.thicknessByGlass as Record<string, unknown>)) {
+      const t = Number(v);
+      if (glassIds.has(k) && Number.isFinite(t) && t > 0 && t <= 20) (byGlass ??= {})[k] = t;
+    }
+  }
   const paint: Record<string, string> = {};
   if (r.paint && typeof r.paint === 'object') {
     for (const [k, v] of Object.entries(r.paint as Record<string, unknown>)) if (typeof v === 'string' && glassIds.has(v)) paint[k] = v;
@@ -189,6 +196,7 @@ export function parseDesign(input: unknown): GlassDesign {
       glassThickness: Number.isFinite(gt) && gt > 0 && gt <= 20 ? gt : DEFAULT_SETTINGS.glassThickness,
       cameColor: CAME_COLORS.some((c) => c.id === s.cameColor) ? (s.cameColor as CameColor) : DEFAULT_SETTINGS.cameColor,
       cameWidth: Number.isFinite(cw) && cw >= 1 && cw <= 15 ? cw : DEFAULT_SETTINGS.cameWidth,
+      ...(byGlass ? { thicknessByGlass: byGlass } : {}),
     },
     modules,
     paint,

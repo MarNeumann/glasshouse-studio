@@ -134,7 +134,7 @@ server.registerTool(
         `CAME COLOURS (set_settings cameColor=…): ${CAME_COLORS.map((c) => `${c.id} (${c.name})`).join(', ')}`,
         '  Arches: a body with archRow = n curves the top edge of row n in every face (round / pointed / swag). Rows count from the bottom and include baseBand / topBand rows.',
         '',
-        `SETTINGS: jointWidth (mm gap for foil/came, cut lines inset by half), glassThickness (mm). PDF page sizes: ${Object.keys(PAGE_SIZES).join(', ')}.`,
+        `SETTINGS: jointWidth (mm gap for foil/came, cut lines inset by half), glassThickness (mm, standard), thicknessByGlass (mm per glass id where it differs). PDF page sizes: ${Object.keys(PAGE_SIZES).join(', ')}.`,
       ].join('\n'),
     ),
 );
@@ -274,18 +274,29 @@ server.registerTool(
     inputSchema: {
       name: z.string().optional(),
       jointWidth: z.number().min(0).max(10).optional(),
-      glassThickness: z.number().min(0.5).max(20).optional(),
+      glassThickness: z.number().min(0.5).max(20).optional().describe('Standard glass thickness, mm.'),
+      thicknessByGlass: z.record(z.string(), z.number().min(0.5).max(20).nullable()).optional()
+        .describe('Thickness per glass id where it differs from the standard (e.g. {"emerald": 4.5}); null removes an entry.'),
       cameColor: z.enum(['lead', 'black', 'copper']).optional(),
       cameWidth: z.number().min(1).max(15).optional(),
     },
   },
-  async ({ name, jointWidth, glassThickness, cameColor, cameWidth }) => {
+  async ({ name, jointWidth, glassThickness, thicknessByGlass, cameColor, cameWidth }) => {
     const d = structuredClone(design);
     if (name) d.name = name;
     if (cameColor) d.settings.cameColor = cameColor;
     if (cameWidth !== undefined) d.settings.cameWidth = cameWidth;
     if (jointWidth !== undefined) d.settings.jointWidth = jointWidth;
     if (glassThickness !== undefined) d.settings.glassThickness = glassThickness;
+    if (thicknessByGlass) {
+      const map = { ...(d.settings.thicknessByGlass ?? {}) };
+      for (const [id, t] of Object.entries(thicknessByGlass)) {
+        if (!GLASS_LIBRARY.some((g) => g.id === id)) return text(`Unknown glass id: ${id}`);
+        if (t === null) delete map[id];
+        else map[id] = t;
+      }
+      d.settings.thicknessByGlass = Object.keys(map).length ? map : undefined;
+    }
     commit(d);
     return text(summary());
   },
@@ -395,24 +406,29 @@ server.registerTool(
   },
   async () => {
     const pieces = flattenDesign(solveDesign(design));
-    return text(pieces.map((p, i) => `#${i + 1} ×${p.ids.length} ${p.kind} ${p.width.toFixed(1)}×${p.height.toFixed(1)} mm — ${p.ids.join(', ')}${p.warnings.length ? ` ⚠ ${p.warnings.join('; ')}` : ''}`).join('\n') || 'No pieces.');
+    return text(pieces.map((p, i) => `#${i + 1} ×${p.ids.length} ${p.kind} ${p.width.toFixed(1)}×${p.height.toFixed(1)} mm, ${p.glass} ${p.thickness} mm — ${p.ids.join(', ')}${p.warnings.length ? ` ⚠ ${p.warnings.join('; ')}` : ''}`).join('\n') || 'No pieces.');
   },
 );
 
 server.registerTool(
   'export_pdf',
   {
-    description: 'Write the 1:1 cut-sheet PDF (parts list + every piece with joint allowance) to a file.',
-    inputSchema: { path: z.string().describe('Output .pdf path (relative paths resolve against the server\'s working directory).'), pageSize: z.enum(['A4', 'A3', 'Letter']).optional(), group: z.boolean().optional() },
+    description: 'Write the cut-sheet PDF (parts list with glass thickness + every piece with joint allowance) to a file. 1:1 unless scale is given.',
+    inputSchema: {
+      path: z.string().describe('Output .pdf path (relative paths resolve against the server\'s working directory).'),
+      pageSize: z.enum(['A4', 'A3', 'Letter']).optional(),
+      group: z.boolean().optional(),
+      scale: z.number().min(0.1).max(4).optional().describe('Build size relative to the design, e.g. 0.5 for a 1:2 version. Joints and glass stay real millimetres.'),
+    },
   },
-  async ({ path, pageSize, group }) => {
+  async ({ path, pageSize, group, scale }) => {
     const out = resolve(path.endsWith('.pdf') ? path : `${path}.pdf`);
     const solved = solveDesign(design);
     let cover: Uint8Array | undefined;
     const shot = await bridge.screenshot('iso', 'realistic').catch(() => null);
     if (shot) cover = Buffer.from(shot.split(',')[1], 'base64');
     else cover = await renderPng(solved, 'iso').catch(() => undefined);
-    await writeFile(out, await exportPdf(solved, { pageSize, group, cover }));
+    await writeFile(out, await exportPdf(solved, { pageSize, group, scale, cover }));
     return text(`Wrote ${out}`);
   },
 );

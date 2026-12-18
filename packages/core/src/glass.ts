@@ -115,3 +115,8 @@ export function prunePaint(solved: SolvedDesign): Record<string, string> {
   const ids = new Set(solved.panes.map((p) => p.paintId ?? p.id));
   return Object.fromEntries(Object.entries(solved.design.paint ?? {}).filter(([id, g]) => ids.has(id) && byId.has(g)));
 }
+
+/** Thickness (mm) of a glass material in this design: its own setting, else the design's default. */
+export function glassThickness(settings: GlassDesign['settings'], glassId: string): number {
+  return settings.thicknessByGlass?.[glassId] ?? settings.glassThickness;
+}

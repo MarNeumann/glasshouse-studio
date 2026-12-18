@@ -20,6 +20,7 @@ import {
   flattenDesign,
   glassById,
   glassUsage,
+  glassThickness,
 } from '@glasshouse/core';
 import { openDesignFile, saveDesignFile, savePdfFile } from './io.ts';
 import { AMBIENCES, type AmbienceTweaks, TABLE_STYLES, envUrl } from './ambience.ts';
@@ -102,6 +103,8 @@ export function toast(msg: string, kind: 'info' | 'error' = 'info') {
 export interface PdfSettings {
   pageSize: PageSize;
   group: boolean;
+  /** Build size relative to the design (0.5 = 1:2). */
+  scale: number;
 }
 
 export interface PaperSettings {
@@ -111,7 +114,7 @@ export interface PaperSettings {
 }
 
 export class Actions {
-  pdf: PdfSettings = { pageSize: 'A4', group: true };
+  pdf: PdfSettings = { pageSize: 'A4', group: true, scale: 1 };
   paper: PaperSettings = { scale: 'auto', color: true };
   constructor(private store: Store, private viewport: Viewport) {}
 
@@ -358,7 +361,7 @@ export class Actions {
       if (!this.store.solved.panes.length) return toast('Nothing to export yet.', 'error');
       const cover = await this.coverShot();
       const bytes = await exportPdf(this.store.solved, { ...this.pdf, cover });
-      const where = await savePdfFile(bytes, this.store.design.name);
+      const where = await savePdfFile(bytes, this.store.design.name, this.pdf.scale === 1 ? 'cut-sheets' : `cut-sheets-${this.pdf.scale >= 1 ? +this.pdf.scale.toFixed(2) + '-1' : '1-' + +(1 / this.pdf.scale).toFixed(2)}`);
       if (where) toast(`Exported cut sheets → ${where}`);
     } catch (e) {
       toast(`PDF export failed: ${(e as Error).message}`, 'error');
@@ -865,10 +868,34 @@ function renderGlass(page: HTMLElement, store: Store, actions: Actions, viewport
 
 // ------------------------------------------------------------------ print tab
 
+/** One thickness per glass type used in the design (blank = the standard thickness). */
+function thicknessList(store: Store): HTMLElement {
+  const s = store.design.settings;
+  const usage = glassUsage(flattenDesign(store.solved));
+  if (usage.length < 1) return h('div', {});
+  const set = (id: string, v: number) => store.update((d) => {
+    const map = { ...(d.settings.thicknessByGlass ?? {}) };
+    if (!Number.isFinite(v) || v <= 0 || v === d.settings.glassThickness) delete map[id];
+    else map[id] = Math.min(20, v);
+    d.settings.thicknessByGlass = Object.keys(map).length ? map : undefined;
+  }, true);
+  return h('div', { class: 'field' },
+    h('label', { title: 'Opal, streaky or antique sheets are often thicker than clear glass' }, 'Thickness per glass'),
+    h('div', { class: 'usage thickness' }, ...usage.map((u) => {
+      const own = s.thicknessByGlass?.[u.glass];
+      const num = h('input', { type: 'number', class: 'value', min: 1, max: 20, step: 0.5, value: String(glassThickness(s, u.glass)), 'data-key': `thickness:${u.glass}` }) as HTMLInputElement;
+      num.addEventListener('change', () => set(u.glass, num.value === '' ? NaN : Number(num.value)));
+      return h('div', { class: own !== undefined ? 'own' : '' },
+        h('i', { style: `background-image:url(${swatchUrl(glassById(u.glass))})` }), h('span', {}, u.name),
+        h('span', { class: 'value-wrap' }, num, h('small', {}, 'mm')));
+    })));
+}
+
 function renderPrint(page: HTMLElement, store: Store, actions: Actions) {
   page.innerHTML = '';
   const s = store.design.settings;
-  const st = designStats(store.solved);
+  const ratio = (v: number) => (v >= 1 ? `${+v.toFixed(2)}:1` : `1:${+(1 / v).toFixed(2)}`);
+  const st = designStats(store.solved, actions.pdf.scale);
   const tile = (value: string, label: string, tint: string) => h('div', { class: `stat ${tint}` }, h('b', {}, value), h('span', {}, label));
   page.append(h('section', { class: 'card' },
     h('h3', {}, 'Your pieces'),
@@ -879,7 +906,9 @@ function renderPrint(page: HTMLElement, store: Store, actions: Actions) {
       tile(`${(st.jointLength).toFixed(1)} m`, 'of lead line', 'pink'),
     ),
     h('button', { class: 'big-print', onclick: () => actions.exportPdf(), html: `${ICONS.print}Print cut sheets` }),
-    h('p', { class: 'muted center' }, 'Every piece in real size, with a little ruler to check your printer.'),
+    h('p', { class: 'muted center' }, actions.pdf.scale === 1
+      ? 'Every piece in real size, with a little ruler to check your printer.'
+      : `A ${ratio(actions.pdf.scale)} version of your design — joints and glass stay real millimetres.`),
   ));
 
   const setSetting = (key: 'jointWidth' | 'glassThickness', v: number, commit: boolean) =>
@@ -889,7 +918,11 @@ function renderPrint(page: HTMLElement, store: Store, actions: Actions) {
     field({ key: 'jointWidth', kind: 'number', label: 'Gap between pieces', unit: 'mm', min: 0, max: 6, step: 0.1, default: 1.2,
       help: 'Room for copper foil + solder (≈1–1.5 mm) or lead came (≈1.5–2 mm). Cut lines are moved in by half.' }, s.jointWidth, (v, c) => setSetting('jointWidth', Number(v), c)),
     field({ key: 'glassThickness', kind: 'number', label: 'Glass thickness', unit: 'mm', min: 1, max: 10, step: 0.5, default: 3,
-      help: 'Printed on the sheets.' }, s.glassThickness, (v, c) => setSetting('glassThickness', Number(v), c)),
+      help: 'Standard thickness, printed on the sheets. Glass types can differ below.' }, s.glassThickness, (v, c) => setSetting('glassThickness', Number(v), c)),
+    thicknessList(store),
+    h('div', { class: 'field' }, h('label', { title: 'Build a smaller (or bigger) version: the pieces shrink, joints and glass stay real millimetres' }, 'Scale'),
+      h('div', { class: 'chips' }, ...[1, 2 / 3, 0.5, 1 / 3, 0.25].map((v) =>
+        h('button', { class: `chip ${Math.abs(v - actions.pdf.scale) < 1e-9 ? 'on' : ''}`, onclick: () => { actions.pdf.scale = v; renderPrint(page, store, actions); } }, ratio(v))))),
     h('div', { class: 'field' }, h('label', {}, 'Paper'),
       h('div', { class: 'chips' }, ...(Object.keys(PAGE_SIZES) as PageSize[]).map((k) =>
         h('button', { class: `chip ${k === actions.pdf.pageSize ? 'on' : ''}`, onclick: () => { actions.pdf.pageSize = k; renderPrint(page, store, actions); } }, k)))),
@@ -898,7 +931,6 @@ function renderPrint(page: HTMLElement, store: Store, actions: Actions) {
   ));
 
   // Paper model: the same house unfolded into nets with numbered glue tabs.
-  const ratio = (v: number) => (v >= 1 ? '1:1' : `1:${+(1 / v).toFixed(2)}`);
   const auto = autoPaperScale(store.solved, actions.pdf.pageSize);
   const scales: (number | 'auto')[] = ['auto', 1, 0.5, 1 / 3, 0.25, 0.2];
   const ps = actions.paper;

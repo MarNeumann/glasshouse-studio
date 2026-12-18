@@ -349,6 +349,8 @@ input.switch:checked::after { left: 19px; }
 .usage i { width: 20px; height: 20px; border-radius: 50%; background-size: 300%; background-position: center; box-shadow: 0 0 0 1.5px #fff, 0 1px 2px rgba(0, 0, 0, 0.2); }
 .usage b { color: var(--ink-strong); }
 .usage small { color: var(--muted); text-align: right; }
+.usage.thickness div { grid-template-columns: 20px 1fr auto; }
+.usage.thickness div:not(.own) .value { color: var(--muted); }
 
 /* print */
 .stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }

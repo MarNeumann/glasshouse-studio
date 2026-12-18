@@ -23,6 +23,8 @@ export interface DesignSettings {
   jointWidth: number;
   /** Glass thickness in mm (shown on cut sheets; also used by the realistic renderer). */
   glassThickness: number;
+  /** Per glass material (glass id → mm) where it differs from `glassThickness`, e.g. a thicker opal or streaky sheet. */
+  thicknessByGlass?: Record<string, number>;
   /** Finish of the lead came / solder seams in the realistic view. */
   cameColor: CameColor;
   /** Visible width of the came / solder bead in mm (realistic view only). */

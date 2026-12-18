@@ -1,5 +1,5 @@
 import { type Vec2, cross, dot, norm, polygonArea2, sub } from './math.ts';
-import { glassById } from './glass.ts';
+import { glassById, glassThickness } from './glass.ts';
 import { offsetConvex } from './solve.ts';
 import type { Pane, PaneKind, SolvedDesign } from './types.ts';
 
@@ -10,6 +10,8 @@ export interface FlatPiece {
   kind: PaneKind;
   /** Glass material id (GLASS_LIBRARY). */
   glass: string;
+  /** Thickness of that glass in this design, mm. */
+  thickness: number;
   /** Design outline (centre of the joints). */
   outline: Vec2[];
   /** Cut line: outline inset by half the joint width. */
@@ -119,17 +121,22 @@ export function shortestSide(pts: Vec2[]): number {
 export interface FlattenOptions {
   /** Merge identical shapes into one piece with several ids (default true). */
   group?: boolean;
+  /** Size factor for a smaller (or bigger) build, e.g. 0.5 = 1:2. Joints stay real millimetres. Default 1. */
+  scale?: number;
 }
 
 export function flattenDesign(solved: SolvedDesign, opts: FlattenOptions = {}): FlatPiece[] {
   const group = opts.group ?? true;
   const half = solved.design.settings.jointWidth / 2;
+  const k = opts.scale ?? 1;
   const pieces: FlatPiece[] = [];
   const bySig = new Map<string, FlatPiece>();
   for (const pane of solved.panes) {
-    const flat = flattenPane(pane);
+    const full = flattenPane(pane);
+    const flat = k === 1 ? full : full.map((q): Vec2 => [q[0] * k, q[1] * k]);
     const glass = glassById(solved.design.paint?.[pane.paintId ?? pane.id]).id;
-    const sig = `${pane.kind === 'door' ? 'door' : 'pane'}#${glass}#${shapeSignature(flat)}`;
+    // Group by the full-size shape, so the same pieces match at every scale.
+    const sig = `${pane.kind === 'door' ? 'door' : 'pane'}#${glass}#${shapeSignature(full)}`;
     const existing = group ? bySig.get(sig) : undefined;
     if (existing) {
       existing.ids.push(pane.id);
@@ -149,6 +156,7 @@ export function flattenDesign(solved: SolvedDesign, opts: FlattenOptions = {}): 
       ids: [pane.id],
       kind: pane.kind,
       glass,
+      thickness: glassThickness(solved.design.settings, glass),
       outline: fit.pts,
       cut: fit.extra[0],
       width: fit.width,
@@ -163,10 +171,10 @@ export function flattenDesign(solved: SolvedDesign, opts: FlattenOptions = {}): 
 }
 
 /** Glass needed per material (m², cut-piece area, without waste). */
-export function glassUsage(pieces: FlatPiece[]): { glass: string; name: string; area: number; pieces: number }[] {
-  const m = new Map<string, { glass: string; name: string; area: number; pieces: number }>();
+export function glassUsage(pieces: FlatPiece[]): { glass: string; name: string; thickness: number; area: number; pieces: number }[] {
+  const m = new Map<string, { glass: string; name: string; thickness: number; area: number; pieces: number }>();
   for (const p of pieces) {
-    const e = m.get(p.glass) ?? { glass: p.glass, name: glassById(p.glass).name, area: 0, pieces: 0 };
+    const e = m.get(p.glass) ?? { glass: p.glass, name: glassById(p.glass).name, thickness: p.thickness, area: 0, pieces: 0 };
     e.area += (p.area * p.ids.length) / 1e6;
     e.pieces += p.ids.length;
     m.set(p.glass, e);
@@ -184,16 +192,16 @@ export interface DesignStats {
   size: { w: number; d: number; h: number };
 }
 
-export function designStats(solved: SolvedDesign): DesignStats {
-  const pieces = flattenDesign(solved);
+export function designStats(solved: SolvedDesign, scale = 1): DesignStats {
+  const pieces = flattenDesign(solved, { scale });
   const glassArea = pieces.reduce((s, p) => s + p.area * p.ids.length, 0) / 1e6;
-  const jointLength = solved.edges.reduce((s, [a, b]) => s + Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]), 0) / 1000;
+  const jointLength = (scale * solved.edges.reduce((s, [a, b]) => s + Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]), 0)) / 1000;
   const { min, max } = solved.bounds;
   return {
     panes: solved.panes.length,
     uniquePieces: pieces.length,
     glassArea,
     jointLength,
-    size: { w: max[0] - min[0], d: max[2] - min[2], h: max[1] - min[1] },
+    size: { w: (max[0] - min[0]) * scale, d: (max[2] - min[2]) * scale, h: (max[1] - min[1]) * scale },
   };
 }

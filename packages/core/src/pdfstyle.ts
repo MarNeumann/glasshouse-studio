@@ -45,3 +45,11 @@ export function scaleBar(pg: PDFPage, x: number, y: number, font: PDFFont): void
   pg.drawText('50 mm', { x: (x + 52) * MM, y: (y - 0.6) * MM, size: 6, font });
 }
 
+
+/** 0.5 → "1:2", 1 → "1:1", 2 → "2:1". */
+export function scaleLabel(s: number): string {
+  return s >= 1 ? `${+s.toFixed(2)}:1` : `1:${+(1 / s).toFixed(2)}`;
+}
+
+/** "4.5 mm" without trailing zeros. */
+export const mmText = (v: number) => `${+v.toFixed(2)} mm`;

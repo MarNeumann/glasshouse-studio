@@ -20,7 +20,7 @@ import {
 import type { Vec2 } from './math.ts';
 import { type FlatPiece, designStats, flattenDesign, glassUsage } from './flatten.ts';
 import { glassById } from './glass.ts';
-import { CARD, CREAM, INK, LINE, MM, MUTED, TEAL, TINTS, roundRect, scaleBar, swatchDot } from './pdfstyle.ts';
+import { CARD, CREAM, INK, LINE, MM, MUTED, TEAL, TINTS, mmText, roundRect, scaleBar, scaleLabel, swatchDot } from './pdfstyle.ts';
 import type { SolvedDesign } from './types.ts';
 
 export type PageSize = 'A4' | 'A3' | 'Letter';
@@ -32,6 +32,8 @@ export interface PdfOptions {
   pageSize?: PageSize;
   /** One drawing per unique shape with a quantity (true, default) or every pane separately. */
   group?: boolean;
+  /** Build size relative to the design (0.5 = 1:2). Joints and glass stay real millimetres. Default 1. */
+  scale?: number;
 }
 
 const MARGIN = 10;
@@ -58,14 +60,15 @@ export async function exportPdf(solved: SolvedDesign, opts: PdfOptions = {}): Pr
   const font = await doc.embedFont(StandardFonts.Helvetica);
   const bold = await doc.embedFont(StandardFonts.HelveticaBold);
   const serif = await doc.embedFont(StandardFonts.TimesRomanBoldItalic);
-  const pieces = flattenDesign(solved, { group: opts.group ?? true });
+  const scale = opts.scale ?? 1;
+  const pieces = flattenDesign(solved, { group: opts.group ?? true, scale });
 
   const areaW = pw - 2 * MARGIN;
   const areaH = ph - 2 * MARGIN - HEADER - FOOTER;
   const areaTop = ph - MARGIN - HEADER; // mm from bottom
 
   // ---- cover + parts list
-  await drawCover(doc, solved, pieces, size, { font, bold, serif }, opts.cover);
+  await drawCover(doc, solved, pieces, size, { font, bold, serif }, opts.cover, scale);
   const partsStart = doc.getPageCount();
   drawPartsList(doc, solved, pieces, size, { font, bold, serif });
   void partsStart;
@@ -147,7 +150,7 @@ export async function exportPdf(solved: SolvedDesign, opts: PdfOptions = {}): Pr
   all.forEach((pg, n) => {
     if (n === 0) return;
     pg.drawText(solved.design.name, { x: MARGIN * MM, y: (ph - MARGIN - 4.5) * MM, size: 12, font: serif, color: INK });
-    const pn = `page ${n + 1} of ${all.length}`;
+    const pn = `${scale !== 1 ? `scale ${scaleLabel(scale)}  ·  ` : ''}page ${n + 1} of ${all.length}`;
     pg.drawText(pn, { x: (pw - MARGIN) * MM - font.widthOfTextAtSize(pn, 8), y: (ph - MARGIN - 4) * MM, size: 8, font, color: MUTED });
     pg.drawLine({ start: { x: MARGIN * MM, y: (ph - MARGIN - 6) * MM }, end: { x: (pw - MARGIN) * MM, y: (ph - MARGIN - 6) * MM }, thickness: 0.8, color: TEAL });
     scaleBar(pg, MARGIN, MARGIN + 3, font);
@@ -181,7 +184,7 @@ function drawPiece(pg: PDFPage, p: FlatPiece, ox: number, oy: number): void {
 
 function drawLabel(pg: PDFPage, p: FlatPiece, index: number, ox: number, oy: number, font: PDFFont, bold: PDFFont): void {
   const main = `#${index + 1}${p.ids.length > 1 ? ` ×${p.ids.length}` : ''}${p.kind === 'door' ? ' DOOR' : ''}`;
-  const sub = `${glassById(p.glass).name} · ${p.ids.length > 3 ? `${p.ids.slice(0, 3).join(', ')} …` : p.ids.join(', ')}`;
+  const sub = `${glassById(p.glass).name} ${mmText(p.thickness)} · ${p.ids.length > 3 ? `${p.ids.slice(0, 3).join(', ')} …` : p.ids.join(', ')}`;
   const cx = p.cut.reduce((s, q) => s + q[0], 0) / p.cut.length;
   const cy = p.cut.reduce((s, q) => s + q[1], 0) / p.cut.length;
   const wMain = bold.widthOfTextAtSize(main, 8) / MM;
@@ -204,10 +207,10 @@ function cross(pg: PDFPage, x: number, y: number): void {
   );
 }
 
-async function drawCover(doc: PDFDocument, solved: SolvedDesign, pieces: FlatPiece[], size: [number, number], f: { font: PDFFont; bold: PDFFont; serif: PDFFont }, cover?: Uint8Array) {
+async function drawCover(doc: PDFDocument, solved: SolvedDesign, pieces: FlatPiece[], size: [number, number], f: { font: PDFFont; bold: PDFFont; serif: PDFFont }, cover?: Uint8Array, scale = 1) {
   const [pw, ph] = size;
   const pg = doc.addPage([pw * MM, ph * MM]);
-  const st = designStats(solved);
+  const st = designStats(solved, scale);
   const s = solved.design.settings;
   pg.drawRectangle({ x: 0, y: 0, width: pw * MM, height: ph * MM, color: CREAM });
   // soft dotted texture
@@ -215,7 +218,7 @@ async function drawCover(doc: PDFDocument, solved: SolvedDesign, pieces: FlatPie
 
   const M = 16;
   let y = ph - 22;
-  const kicker = 'STAINED-GLASS TERRARIUM  ·  CUT SHEETS';
+  const kicker = `STAINED-GLASS TERRARIUM  ·  CUT SHEETS${scale !== 1 ? `  ·  SCALE ${scaleLabel(scale)}` : ''}`;
   pg.drawText(kicker, { x: M * MM, y: y * MM, size: 8, font: f.bold, color: TEAL });
   y -= 13;
   pg.drawText(solved.design.name, { x: M * MM, y: y * MM, size: 30, font: f.serif, color: INK, maxWidth: (pw - 2 * M) * MM });
@@ -241,7 +244,7 @@ async function drawCover(doc: PDFDocument, solved: SolvedDesign, pieces: FlatPie
 
   // Stat chips.
   const chips: [string, string][] = [
-    [`${(st.size.w / 10).toFixed(0)}×${(st.size.d / 10).toFixed(0)}×${(st.size.h / 10).toFixed(0)} cm`, 'size (W × D × H)'],
+    [`${(st.size.w / 10).toFixed(0)}×${(st.size.d / 10).toFixed(0)}×${(st.size.h / 10).toFixed(0)} cm`, scale !== 1 ? `size at ${scaleLabel(scale)} (W × D × H)` : 'size (W × D × H)'],
     [String(st.panes), 'glass pieces'],
     [String(st.uniquePieces), 'different shapes'],
     [`${st.jointLength.toFixed(1)} m`, 'of lead / foil'],
@@ -265,6 +268,7 @@ async function drawCover(doc: PDFDocument, solved: SolvedDesign, pieces: FlatPie
     const ry = y - 16 - i * 7;
     swatchDot(pg, u.glass, M + 7, ry + 1.2, 2);
     pg.drawText(u.name, { x: (M + 12) * MM, y: ry * MM, size: 8.5, font: f.bold, color: INK });
+    pg.drawText(mmText(u.thickness), { x: (M + 13.5) * MM + f.bold.widthOfTextAtSize(u.name, 8.5), y: ry * MM, size: 8, font: f.font, color: MUTED });
     const right = `${(u.area * 1e4).toFixed(0)} cm²  ·  ${u.pieces}×`;
     pg.drawText(right, { x: (M + colW - 5) * MM - f.font.widthOfTextAtSize(right, 8), y: ry * MM, size: 8, font: f.font, color: MUTED });
   });
@@ -275,7 +279,9 @@ async function drawCover(doc: PDFDocument, solved: SolvedDesign, pieces: FlatPie
     'Print at 100 % and check the 50 mm ruler.',
     'Cut on the solid line (dashed = outline).',
     '×3 next to a piece: cut it three times.',
-    `Glass ${s.glassThickness} mm, joint ${s.jointWidth} mm (taken off).`,
+    new Set(usage.map((u) => u.thickness)).size > 1
+      ? `Joint ${mmText(s.jointWidth)} taken off; glass thickness per sheet (left).`
+      : `Glass ${mmText(usage[0]?.thickness ?? s.glassThickness)}, joint ${mmText(s.jointWidth)} (taken off).`,
   ];
   steps.forEach((t, i) => {
     const ry = y - 16 - i * 7;
@@ -294,7 +300,7 @@ function drawPartsList(doc: PDFDocument, solved: SolvedDesign, pieces: FlatPiece
   let y = ph - MARGIN - HEADER - 8;
   pg.drawText('Parts list', { x: MARGIN * MM, y: y * MM, size: 20, font: f.serif, color: INK });
   y -= 10;
-  const cols = [MARGIN + 3, MARGIN + 13, MARGIN + 23, MARGIN + 38, MARGIN + 64, MARGIN + 104];
+  const cols = [MARGIN + 3, MARGIN + 13, MARGIN + 23, MARGIN + 38, MARGIN + 64, MARGIN + 116];
   const header = ['#', 'Qty', 'Kind', 'Size (mm)', 'Glass', 'Pane ids'];
   const headerRow = () => {
     roundRect(pg, MARGIN, y - 2.2, pw - 2 * MARGIN, 7, 3.5, { color: TINTS[0] });
@@ -316,7 +322,7 @@ function drawPartsList(doc: PDFDocument, solved: SolvedDesign, pieces: FlatPiece
     const row = [`${i + 1}`, `${p.ids.length}`, p.kind, `${p.width.toFixed(1)} × ${p.height.toFixed(1)}`];
     row.forEach((t, c) => pg.drawText(t, { x: cols[c] * MM, y: y * MM, size: 8, font: c === 0 ? f.bold : f.font, color: INK }));
     swatchDot(pg, p.glass, cols[4] + 1.6, y + 1, 1.6);
-    pg.drawText(glassById(p.glass).name, { x: (cols[4] + 5) * MM, y: y * MM, size: 7.5, font: f.font, color: INK });
+    pg.drawText(`${glassById(p.glass).name}  ${mmText(p.thickness)}`, { x: (cols[4] + 5) * MM, y: y * MM, size: 7.5, font: f.font, color: INK, maxWidth: (cols[5] - cols[4] - 6) * MM });
     pg.drawText(idsText, { x: cols[5] * MM, y: y * MM, size: 7, font: f.font, color: MUTED, maxWidth: idsW, lineHeight: 8.5 });
     y -= rowH;
   });

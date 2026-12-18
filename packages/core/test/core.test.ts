@@ -419,3 +419,35 @@ describe('square tower example', () => {
     expect(solved.warnings).toEqual([]);
   });
 });
+
+describe('glass thickness per material and scaled cut sheets', () => {
+  const octagon = () => EXAMPLES.find((e) => e.id === 'octagon-arches')!.make();
+
+  it('pieces carry their glass thickness; overrides survive a JSON round trip', () => {
+    const d = octagon();
+    d.settings.glassThickness = 3;
+    d.settings.thicknessByGlass = { 'emerald-streaky': 4.5 };
+    const back = parseDesign(JSON.parse(JSON.stringify(d)));
+    expect(back.settings.thicknessByGlass).toEqual({ 'emerald-streaky': 4.5 });
+    const pieces = flattenDesign(solveDesign(back));
+    expect(pieces.filter((p) => p.glass === 'emerald-streaky').every((p) => p.thickness === 4.5)).toBe(true);
+    expect(pieces.filter((p) => p.glass !== 'emerald-streaky').every((p) => p.thickness === 3)).toBe(true);
+    expect(parseDesign({ ...d, settings: { ...d.settings, thicknessByGlass: { nope: 4, clear: -1 } } }).settings.thicknessByGlass).toBeUndefined();
+  });
+
+  it('scale shrinks the pieces but keeps the joint in real millimetres', async () => {
+    const solved = solveDesign(octagon());
+    // Ungrouped, so both lists have one piece per pane in the same order.
+    const full = flattenDesign(solved, { group: false });
+    const half = flattenDesign(solved, { group: false, scale: 0.5 });
+    full.forEach((p, i) => {
+      expect(half[i].width).toBeCloseTo(p.width / 2, 6);
+      // Cut line is still inset by half the (unscaled) joint: the cut piece is smaller than a plain half-size copy.
+      expect(half[i].area).toBeLessThan(p.area / 4);
+    });
+    expect(designStats(solved, 0.5).uniquePieces).toBe(designStats(solved).uniquePieces);
+    expect(designStats(solved, 0.5).size.h).toBeCloseTo(designStats(solved).size.h / 2, 6);
+    const bytes = await exportPdf(solved, { scale: 0.5 });
+    expect(new TextDecoder().decode(bytes.slice(0, 5))).toBe('%PDF-');
+  });
+});
