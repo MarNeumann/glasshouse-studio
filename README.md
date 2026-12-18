@@ -66,7 +66,7 @@ in `docs/reference`, with the photo attached. *Projects* in the top bar (or the 
 * Drag a piece to move its whole stack, drag the orange handles to resize (⌥ for fine steps), `R` rotates, `D` duplicates.
 
 Every pane gets a stable id like `B1-3.2` (module B1, face 3, row 2). Identical shapes are grouped on the cut sheets
-with a quantity. Cut lines are inset by half the **joint width** (foil + solder ≈ 1–1.5 mm, lead came heart ≈ 1.5–2 mm).
+with a quantity. Cut lines are inset by half the **joint width** (copper foil + solder ≈ 0.8–1 mm, lead came heart ≈ 1.5–2 mm).
 Pieces bigger than the paper are tiled across sheets with overlap and registration marks.
 
 ## Designing with Claude (MCP)

@@ -3,7 +3,7 @@ import { CAME_COLORS, GLASS_LIBRARY, type PaneFilter, paintPanes } from './glass
 import { defaultParams, normalizeParams } from './specs.ts';
 import type { CameColor, DesignSettings, GlassDesign, ModuleNode, ModuleType, Params, ReferenceImage } from './types.ts';
 
-export const DEFAULT_SETTINGS: DesignSettings = { jointWidth: 1.2, glassThickness: 3, cameColor: 'lead', cameWidth: 4 };
+export const DEFAULT_SETTINGS: DesignSettings = { jointWidth: 1, glassThickness: 3, cameColor: 'lead', cameWidth: 4 };
 
 let counter = 0;
 export function newId(prefix = 'm'): string {
@@ -72,7 +72,7 @@ export const PRESETS: Preset[] = [
           [1, { kind: 'roof', row: 1 }, 'clear-seedy'],
         ],
       );
-      d.settings = { ...d.settings, jointWidth: 2.6, glassThickness: 6.5 };
+      d.settings = { ...d.settings, jointWidth: 1, glassThickness: 3, thicknessByGlass: { 'emerald-streaky': 4.5 } };
       return d;
     },
   },

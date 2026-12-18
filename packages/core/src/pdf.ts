@@ -154,7 +154,7 @@ export async function exportPdf(solved: SolvedDesign, opts: PdfOptions = {}): Pr
     pg.drawText(pn, { x: (pw - MARGIN) * MM - font.widthOfTextAtSize(pn, 8), y: (ph - MARGIN - 4) * MM, size: 8, font, color: MUTED });
     pg.drawLine({ start: { x: MARGIN * MM, y: (ph - MARGIN - 6) * MM }, end: { x: (pw - MARGIN) * MM, y: (ph - MARGIN - 6) * MM }, thickness: 0.8, color: TEAL });
     scaleBar(pg, MARGIN, MARGIN + 3, font);
-    pg.drawText('Print at 100 % ("actual size"). Cut on the solid line — the dashed line is the design outline. The coloured dot shows the glass.', {
+    pg.drawText('Print at 100 % ("actual size"). Cut on the solid line. Dashed = finished size to the middle of the joint. The coloured dot shows the glass.', {
       x: (MARGIN + 60) * MM, y: (MARGIN + 4) * MM, size: 6.5, font, color: MUTED, maxWidth: (pw - 2 * MARGIN - 60) * MM,
     });
   });
@@ -277,7 +277,7 @@ async function drawCover(doc: PDFDocument, solved: SolvedDesign, pieces: FlatPie
   pg.drawText('How to use these sheets', { x: (hx + 5) * MM, y: (y - 8) * MM, size: 12, font: f.serif, color: INK });
   const steps = [
     'Print at 100 % and check the 50 mm ruler.',
-    'Cut on the solid line (dashed = outline).',
+    'Cut on the solid line (dashed = finished size).',
     '×3 next to a piece: cut it three times.',
     new Set(usage.map((u) => u.thickness)).size > 1
       ? `Joint ${mmText(s.jointWidth)} taken off; glass thickness per sheet (left).`

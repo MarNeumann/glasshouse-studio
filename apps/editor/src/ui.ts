@@ -915,8 +915,8 @@ function renderPrint(page: HTMLElement, store: Store, actions: Actions) {
     store.update((d) => { d.settings[key] = v; }, commit);
   page.append(h('section', { class: 'card' },
     h('h3', {}, 'Cutting'),
-    field({ key: 'jointWidth', kind: 'number', label: 'Gap between pieces', unit: 'mm', min: 0, max: 6, step: 0.1, default: 1.2,
-      help: 'Room for copper foil + solder (≈1–1.5 mm) or lead came (≈1.5–2 mm). Cut lines are moved in by half.' }, s.jointWidth, (v, c) => setSetting('jointWidth', Number(v), c)),
+    field({ key: 'jointWidth', kind: 'number', label: 'Gap between pieces', unit: 'mm', min: 0, max: 6, step: 0.1, default: 1,
+      help: 'Room for copper foil + solder (≈0.8–1 mm) or lead came (≈1.5–2 mm). Cut lines are moved in by half.' }, s.jointWidth, (v, c) => setSetting('jointWidth', Number(v), c)),
     field({ key: 'glassThickness', kind: 'number', label: 'Glass thickness', unit: 'mm', min: 1, max: 10, step: 0.5, default: 3,
       help: 'Standard thickness, printed on the sheets. Glass types can differ below.' }, s.glassThickness, (v, c) => setSetting('glassThickness', Number(v), c)),
     thicknessList(store),

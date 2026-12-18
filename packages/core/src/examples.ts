@@ -16,12 +16,13 @@ export interface Example {
   make: () => GlassDesign;
 }
 
-function finish(d: GlassDesign, opts: { came?: CameColor; jointWidth?: number; glassThickness?: number } = {}): GlassDesign {
+function finish(d: GlassDesign, opts: { came?: CameColor; jointWidth?: number; glassThickness?: number; thicknessByGlass?: Record<string, number> } = {}): GlassDesign {
   d.settings = {
     ...d.settings,
     cameColor: opts.came ?? d.settings.cameColor,
     jointWidth: opts.jointWidth ?? d.settings.jointWidth,
     glassThickness: opts.glassThickness ?? d.settings.glassThickness,
+    ...(opts.thicknessByGlass ? { thicknessByGlass: opts.thicknessByGlass } : {}),
   };
   return d;
 }
@@ -64,7 +65,7 @@ export const EXAMPLES: Example[] = [
             [1, { kind: 'roof', row: 1 }, 'clear-seedy'],
           ],
         ),
-        { jointWidth: 2.6, glassThickness: 6.5 },
+        { jointWidth: 1, glassThickness: 3, thicknessByGlass: { 'emerald-streaky': 4.5 } },
       ),
   },
   {
